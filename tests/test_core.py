@@ -3188,3 +3188,42 @@ def test_hlaska_o_vetru_uvadi_namerene_hodnoty():
     # bez čidla se nevymýšlí nic
     r4 = rozhodni(Vstup(**z), Pamet(otevreno=True, cas_povelu_s=0), N)
     assert r4.duvod == "zavírám kvůli větru"
+
+
+def test_pojistka_nehlasi_marnost_vzduchu():
+    """Pulz, který utnula pojistka, o vzduchu nic neřekl.
+
+    V mrazu se otevře kvůli CO2 a za chvíli klesne teplota pod mez.
+    Zavření je správně, ale čekání se pak hlásilo jako „minule to se
+    vzduchem nepomohlo" — a to je nepravda: vzduch se nestihl posoudit,
+    zavíralo se kvůli chladu. Čte se to jako porucha čidla.
+    """
+    n = Nastaveni(mez_dolni=16.0, zmena_podminek=3.0)
+    p = Pamet(otevreno=True, rezim="pulz", vetra_se=True, cas_povelu_s=0,
+              ucinek_od_s=3540.0, ucinek_co2=790.0, ucinek_t_in=21.0,
+              pulzy_za_sebou=1)
+    r = rozhodni(Vstup(co2=788.0, t_in=15.9, t_out=-2.5, cas_s=3600.0,
+                       hodina=19.0), p, n)
+    assert r.kod == "pojistka"
+    assert "moc chladno" in r.duvod
+    # Důvod otevření a důvod konce jsou dvě různé věci.
+    assert p.marne_proc == "vzduch" and p.marne_konec == "chlad"
+
+    # O čtvrt hodiny později, pokoj natopený zpátky: čeká se dál, ale
+    # mluví se o tom, co pokus opravdu utnulo.
+    p.otevreno = False
+    r2 = rozhodni(Vstup(co2=817.0, t_in=21.6, t_out=-2.5, cas_s=4500.0,
+                        hodina=20.0), p, n)
+    assert "utnula pojistka" in r2.duvod and "moc chladno" in r2.duvod
+    assert "se vzduchem" not in r2.duvod
+
+
+def test_marnost_bez_pojistky_mluvi_dal_o_vzduchu():
+    """Co se opravdu ukázalo marné, se hlásit nepřestává."""
+    n = Nastaveni(zmena_podminek=3.0)
+    p = Pamet(otevreno=False, marne_od_s=3600.0, marne_t_out=5.0,
+              marne_proc="vzduch", marne_konec="bez_ucinku",
+              pulzy_za_sebou=2, cas_povelu_s=0)
+    r = rozhodni(Vstup(co2=900.0, t_in=21.0, t_out=5.0, cas_s=4200.0,
+                       hodina=14.0), p, n)
+    assert "se vzduchem nepomohlo" in r.duvod

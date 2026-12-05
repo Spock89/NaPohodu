@@ -1565,6 +1565,22 @@ ručního výčtu polí. Ten by zastaral při prvním dalším výběru čidla �
 a právě takhle by se zapomnělo na přiřazení stínění, kde jsou žaluzie
 v klíčích slovníku, ne v hodnotách.
 
+#### Čím pokus skončil, není totéž co proč začal
+
+Po marném větrání se čeká a hláška říká, co se nepovedlo. Brala to ale
+z **důvodu otevření**, ne z toho, čím pokus skončil — a to jsou dvě
+různé věci. V mrazu se otevře kvůli CO2, za pár minut klesne teplota
+pod spodní mez a pojistka pulz utne. Vzduch se přitom nestihl posoudit
+vůbec, a přesto se celou další hodinu hlásilo „minule to se vzduchem
+nepomohlo". Čte se to jako porucha čidla: zavíralo se kvůli chladu
+a hláška mluví o vzduchu.
+
+Paměť si proto vedle důvodu otevření drží i **důvod konce**. Pulz
+utnutý pojistkou se hlásí jako „minule to utnula pojistka, bylo tu na
+to moc chladno"; co se opravdu ukázalo marné, se hlásí jako dřív.
+Čekání samo se nemění — v mrazu stojí vyvětrání pět stupňů a zkoušet
+to každou čtvrthodinu nemá smysl.
+
 ## Co to nedělá
 
 Neřeší regulaci samotné hlavice — kalibraci podle externího čidla,

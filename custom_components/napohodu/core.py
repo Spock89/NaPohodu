@@ -260,6 +260,11 @@ class Pamet:
     # u pohody není co zmizet, tak se nezapomíná vůbec — jinak by si
     # okno v příjemném dni otevíralo a zavíralo pořád dokola.
     marne_proc: str = ""
+    # Čím pokus skončil. Důvod otevření (`marne_proc`) a důvod konce
+    # jsou dvě různé věci: pulz kvůli CO2 může utnout pojistka na
+    # chlad, a pak je „se vzduchem to nepomohlo" lež — vzduch k tomu
+    # nestihl říct nic.
+    marne_konec: str = ""
     ucinek_co2: float = 0.0
     ucinek_t_in: float = 0.0
     # prach na začátku úseku. Větrá-li se kvůli prachu, posuzuje se
@@ -933,7 +938,8 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
         return hotovo(Akce.OTEVRIT if chci_otevreno else Akce.ZAVRIT,
                       duvod, limit_s, kod)
 
-    def _marny(duvod: str, kod: str = "bez_ucinku") -> Rozhodnuti:
+    def _marny(duvod: str, kod: str = "bez_ucinku",
+               konec: str = "") -> Rozhodnuti:
         """Zavření pro marné větrání i s tím, co si k němu pamatujeme.
 
         Počítadlo marných pulzů a čas posledního pokusu se zapisují
@@ -957,6 +963,7 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
             p.marne_od_s = v.cas_s
             p.marne_t_out = v.t_out
             p.marne_proc = proc
+            p.marne_konec = konec or "bez_ucinku"
         return r
 
     def beze_zmeny(duvod: str, chci_otevreno: bool | None = None) -> Rozhodnuti:
@@ -1269,7 +1276,7 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
                          f"(mez {n.mez_dolni:.1f})")
                 if nic_neukazal:
                     return _marny(duvod + " — na to je tu moc chladno",
-                                  kod="pojistka")
+                                  kod="pojistka", konec="chlad")
                 return zavri(duvod, hned=narazove, kod="pojistka")
             return beze_zmeny(
                 f"pojistka: {t_in:.1f} °C pod mezí "
@@ -1280,7 +1287,7 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
                          f"(mez {n.mez_horni:.1f})")
                 if nic_neukazal:
                     return _marny(duvod + " — na to je tu moc horko",
-                                  kod="pojistka")
+                                  kod="pojistka", konec="teplo")
                 return zavri(duvod, hned=narazove, kod="pojistka")
             return beze_zmeny(
                 f"pojistka: {t_max:.1f} °C nad mezí "
@@ -1459,6 +1466,7 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
             and not potreba and not v.cizi_chlazeni and not v.cizi_ohrev):
         p.marne_od_s = 0.0
         p.marne_proc = ""
+        p.marne_konec = ""
         p.pulzy_za_sebou = 0
         p.pauza_do_s = 0.0
 
@@ -1501,8 +1509,17 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
             proc = {"chlazeni": " s chlazením", "ohrev": " s ohřevem",
                     "vzduch": " se vzduchem",
                     "pohoda": " s větráním pro pohodu"}.get(p.marne_proc, "")
-            return beze_zmeny(f"minule to{proc} nepomohlo, čekám {cim}",
-                              False)
+            # Pulz, který utnula pojistka, o účinku nic neřekl —
+            # nestihl to. Hlásit u něj „se vzduchem to nepomohlo" je
+            # nepravda a čte se jako porucha čidla: zavíralo se kvůli
+            # chladu a hláška mluví o vzduchu.
+            if p.marne_konec == "chlad":
+                co = "minule to utnula pojistka, bylo tu na to moc chladno"
+            elif p.marne_konec == "teplo":
+                co = "minule to utnula pojistka, bylo tu na to moc horko"
+            else:
+                co = f"minule to{proc} nepomohlo"
+            return beze_zmeny(f"{co}, čekám {cim}", False)
         else:
             p.marne_od_s = 0.0        # zkusíme to znovu
 
