@@ -164,6 +164,26 @@ Se zadaným venkovním čidlem se porovnávají hodnoty přímo. Bez něj se to
 integrace naučí z chování: když prach uvnitř při otevřeném okně stoupá,
 tahá se zvenčí, a poznatek pár hodin platí.
 
+**Prach drží okno otevřené jen dokud klesá.** Samotné „je nad prahem"
+nestačí: v inverzi se prach tahá dovnitř a pod mez nespadne nikdy, na
+venkovní hodnotě se zastaví vždycky. Dřív kvůli tomu zůstávalo okno
+v mrazu otevřené i hodinu po tom, co bylo CO2 dávno v pořádku, a karta
+k tomu hlásila „drží to prach" — čekalo se na něco, co se nemohlo
+stát. Když se prach osm minut nezlepší ani o půl mikrogramu, přestane
+být důvodem zůstat otevřeno; čistý pokoj se neposuzuje vůbec, protože
+tam není co zlepšovat.
+
+**Zavírat kvůli prachu se přesto nezačne.** Vydýchaný vzduch je
+přednější — zavřít uprostřed větrání kvůli CO2 znamená nechat
+v pokoji dusno **i** ten prach, který už stihl vletět dovnitř. Dokud
+je CO2 nad prahem zavření nebo platí ruční žádost, větrá se dál a
+karta u toho přizná, že se prach přitom tahá zvenčí. Zavře se, až
+když okno nedrží nic jiného.
+
+Poznatek „větráním to dolů nejde" se zapisuje na stejné dvě hodiny
+jako ten o prachu zvenčí. Bez něj by okno kmitalo: zavře se, prach je
+pořád nad prahem, a tím pádem si o otevření hned řekne znovu.
+
 Na prach se ostatně větrat nemusí. Čistička ho vyřeší bez tepelné
 ztráty a v zimě je to skoro vždycky lepší volba.
 

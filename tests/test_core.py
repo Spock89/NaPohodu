@@ -3227,3 +3227,65 @@ def test_marnost_bez_pojistky_mluvi_dal_o_vzduchu():
     r = rozhodni(Vstup(co2=900.0, t_in=21.0, t_out=5.0, cas_s=4200.0,
                        hodina=14.0), p, n)
     assert "se vzduchem nepomohlo" in r.duvod
+
+
+def _vetra_s_prachem(prach_fn, co2_fn, minut=45, nast=None):
+    """Otevřené okno kvůli CO2; vrací (minuta, rozhodnutí) při změně."""
+    n = nast or Nastaveni()
+    p = Pamet(otevreno=True, rezim="pulz", vetra_se=True, cas_povelu_s=0,
+              ucinek_od_s=0.0, ucinek_co2=co2_fn(0), ucinek_t_in=21.5)
+    for m in range(minut):
+        v = Vstup(co2=co2_fn(m), pm25=prach_fn(m), pm10=prach_fn(m) * 1.4,
+                  t_in=20.0, t_out=-2.5, cas_s=(m + 1) * 60.0, hodina=19.0)
+        r = rozhodni(v, p, n)
+        if r.akce is Akce.ZAVRIT:
+            return m, r, p
+    return None, r, p
+
+
+def test_prach_neprodluzuje_vetrani_kvuli_co2():
+    """Po vyvětrání CO2 se nečeká, až prach spadne pod mez.
+
+    Prach se při větrání v inverzi tahá dovnitř, takže pod mez
+    nespadne nikdy. Dřív kvůli tomu zůstalo okno v mrazu otevřené
+    dál — CO2 bylo dávno v pořádku a karta hlásila „drží to prach".
+    """
+    minuta, r, _ = _vetra_s_prachem(
+        prach_fn=lambda m: 33.0 + m * 0.25,      # pomalu nahoru
+        co2_fn=lambda m: max(520.0, 1100.0 - m * 30.0))
+    assert minuta is not None, "okno zůstalo otevřené"
+    assert "vyvětráno" in r.duvod
+    assert "prach" not in r.duvod
+
+
+def test_prach_neukonci_vetrani_kvuli_co2_predcasne():
+    """Vydýchaný vzduch je přednější než prach, který už vlétl dovnitř."""
+    minuta, r, _ = _vetra_s_prachem(
+        prach_fn=lambda m: 33.0 + m * 0.5,       # jasně se tahá zvenčí
+        co2_fn=lambda m: max(480.0, 1400.0 - m * 18.0))
+    # Zavře se, až když CO2 klesne pod práh zavření, ne dřív.
+    assert minuta is not None and minuta > 30, minuta
+    assert "prach se tahá zvenčí" in r.duvod
+
+
+def test_klesajici_prach_okno_drzi():
+    """Co větrání opravdu snižuje, se dovětrá — pravidlo to nesmí ubrat."""
+    minuta, r, _ = _vetra_s_prachem(
+        prach_fn=lambda m: max(18.0, 60.0 - m * 1.5),   # pěkně klesá
+        co2_fn=lambda m: 500.0, minut=40)
+    assert minuta is not None and minuta >= 25, minuta
+    assert "vyvětráno" in r.duvod or "čisto" in r.duvod
+
+
+def test_prach_ktery_nejde_dolu_nerozkmita_okno():
+    """Zavřít a hned zase otevřít kvůli témuž prachu je horší než nic."""
+    n = Nastaveni()
+    minuta, r, p = _vetra_s_prachem(prach_fn=lambda m: 36.0,
+                                    co2_fn=lambda m: 500.0, nast=n)
+    assert minuta is not None
+    # Poznatek se zapsal, takže prach o otevření znovu neřekne.
+    assert p.pm_venku_horsi_do_s > (minuta + 1) * 60.0
+    for m in range(minuta + 1, minuta + 40):
+        v = Vstup(co2=500.0, pm25=36.0, pm10=50.0, t_in=20.0, t_out=-2.5,
+                  cas_s=(m + 1) * 60.0, hodina=19.0)
+        assert rozhodni(v, p, n).akce is not Akce.OTEVRIT, m

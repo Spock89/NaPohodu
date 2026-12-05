@@ -41,6 +41,9 @@ UCINEK_NEJKRATSI_S = 20 * 60
 
 PM10_NASOBEK = 1.4       # PM10 bývá tolikrát vyšší než PM2.5
 PM_VYHLAZENI = 0.15      # jak rychle průměr prachu reaguje
+# O kolik musí prach klesnout, aby se to počítalo za pokrok. Míň je
+# šum čidla, ne zásluha větrání.
+PM_POKROK = 0.5
 
 MAGNUS_A = 17.27
 MAGNUS_B = 237.7
@@ -221,6 +224,14 @@ class Pamet:
     pm_venku_horsi_do_s: float = 0.0
     # zrovna se zjistilo, že se prach tahá zvenčí
     pm_tahne_zvenci: bool = False
+    # ...nebo se jen ukázalo, že větráním prach dolů nejde
+    pm_bez_pokroku: bool = False
+    # Nejnižší prach, na který se za tohohle otevření dostalo, a kdy
+    # to bylo. Z toho se pozná, jestli větrání ještě něco dělá: jedno
+    # číslo z okamžiku otevření nestačí, protože po krátkém poklesu
+    # se prach umí zastavit a dál už jen stát.
+    pm_nejlepsi: float | None = None
+    pm_nejlepsi_od_s: float = 0.0
     # běží větrání kvůli prachu? Podle toho se pozná „začít" od
     # „dojet": začít se vyplatí až s odstupem, dojet i bez něj
     prach_se_resi: bool = False
@@ -1311,6 +1322,47 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
                       or v.pm10 > n.pm_prah_bez_ventilatoru * PM10_NASOBEK)
                      and not v.smog)
 
+    # Kam až se prach za tohohle otevření dostal. Vede se vždycky,
+    # i s venkovním čidlem: otázka „klesá ještě?" je o téhle místnosti
+    # a odpověď na ni nemá s venkovním čidlem co dělat. Půl mikrogramu
+    # je šum, ne pokrok.
+    if p.otevreno and v.pm_platny:
+        if p.pm_nejlepsi is None or v.pm25 < p.pm_nejlepsi - PM_POKROK:
+            p.pm_nejlepsi = v.pm25
+            p.pm_nejlepsi_od_s = v.cas_s
+    else:
+        p.pm_nejlepsi = None
+        p.pm_nejlepsi_od_s = 0.0
+
+    # Prach smí držet okno otevřené jen dokud opravdu klesá. Dřív
+    # stačilo, že je nad prahem: po vyvětrání CO2 zůstalo okno v mrazu
+    # otevřené dál a čekalo, až prach spadne pod mez — jenže když se
+    # tahá zvenčí nebo se zastavil na venkovní hodnotě, nespadne nikdy.
+    # Prvních pár minut se nepočítá, než se vzduch v místnosti
+    # promíchá; prach se v nich umí nejdřív zvednout.
+    #
+    # Zavřít kvůli tomu samo o sobě nejde — prach není důvod zavírat.
+    # Jen přestane být důvodem zůstat otevřený, a okno se pak zavře
+    # tehdy, když o ně nestojí ani nic jiného.
+    # Ptát se má smysl jen tam, kde prach vůbec něco drží. V čistém
+    # pokoji se nic nezlepšuje prostě proto, že není co — a brát to
+    # jako „nejde to dolů" by zamklo prachové větrání i tam, kde by
+    # jednou bylo potřeba.
+    prach_klesa = True
+    if (p.otevreno and v.pm_platny and p.pm_nejlepsi_od_s > 0
+            and v.pm25 >= n.pm_prah_cisto):
+        prach_klesa = v.cas_s - p.pm_nejlepsi_od_s < n.pm_uceni_s
+        if not prach_klesa and not v.narazove:
+            # Zapamatovat se to musí, jinak by okno kmitalo: zavře se,
+            # prach je pořád nad prahem, a tím pádem si o otevření
+            # hned řekne znovu. Při nárazovém větrání se to
+            # nezapisuje — místnost tehdy vidí nejhorší prach z celého
+            # bytu, ne svůj, a z cizího čísla se o svém okně nic
+            # odvodit nedá.
+            p.pm_venku_horsi_do_s = max(p.pm_venku_horsi_do_s,
+                                        v.cas_s + n.pm_poznatek_s)
+            p.pm_bez_pokroku = True
+
     # Venkovní prach rozhoduje, jestli má větrání vůbec smysl. Když je
     # venku horší, otevřením se to nezlepší — jen by se větralo dokola
     # a hodnota by rostla. Bez venkovního čidla se řídíme jen příznakem
@@ -1360,7 +1412,11 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
             p.pm_otevreno_od_s = None
         pm_venku_lepsi = v.cas_s >= p.pm_venku_horsi_do_s
 
-    if not pm_venku_lepsi:
+    # Poznatek platí i tam, kde je venkovní čidlo: „větráním to dolů
+    # nejde" je zjištění o téhle místnosti, ne o porovnání čísel.
+    if v.cas_s < p.pm_venku_horsi_do_s:
+        pm_venku_lepsi = False
+    if not pm_venku_lepsi or not prach_klesa:
         pm_spatne = False          # větráním se prach nespraví
     # Zapisuje se i v tom kole, kdy se teprve otevírá — okno je v té
     # chvíli ještě zavřené, a právě proto se příznak dřív nenastavil
@@ -1373,6 +1429,7 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
     pm_cisto = (not pm_spatne
                 and (not v.pm_platny
                      or not pm_venku_lepsi
+                     or not prach_klesa
                      or (v.pm25 < n.pm_prah_cisto and v.pm10 < n.pm_prah_cisto * PM10_NASOBEK)))
 
     # Nárazové větrání se pozná z běžícího pulzu, ne jen z toho, jestli
@@ -1709,14 +1766,22 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
     # --- 7. spánek nebo vyvětráno ------------------------------------
     # Prach tažený zvenčí se zavírá hned a pod vlastním jménem. Dřív
     # se na to přišlo, okno se zavřelo, ale v kartě stálo „vyvětráno".
-    if p.otevreno and p.pm_tahne_zvenci:
+    # Prach tažený zvenčí zavírá jen tehdy, když okno nedrží nic
+    # důležitějšího. Vydýchaný vzduch je přednější: zavřít uprostřed
+    # větrání kvůli CO2 znamená nechat v pokoji dusno **i** ten prach,
+    # který už stihl vletět dovnitř. Poznatek se i tak zapsal, takže
+    # prach větrání ani o minutu neprodlouží a po dovětrání se zavře
+    # normální cestou.
+    drzi_neco_jineho = v.co2 >= prah_zavreni(v, n) or v.vetrat
+    if p.otevreno and p.pm_tahne_zvenci and not drzi_neco_jineho:
         p.pm_tahne_zvenci = False
         p.narazove_pulz = False
         # Nejkratší doba držení polohy platí i tady — obcházet ji smí
         # jen ochrana pohonu, odchod z bytu a nárazový režim, který
         # zavírá hned ze své podstaty.
         return zavri(f"prach se tahá zvenčí: PM2.5 "
-                     f"{(p.pm_pri_otevreni or 0):.0f} → {v.pm25:.0f}",
+                     f"{(p.pm_pri_otevreni or 0):.0f} → {v.pm25:.0f}"
+                     f", na jeho pokles se nečeká",
                      hned=narazove, kod="prach_zvenci")
 
     if cisto:
@@ -1738,10 +1803,17 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
             # se stará pojistka výš, ne hrana pásma. Dřív se zavíralo
             # na dolní hraně i s dusnem a hned se otevíralo znovu.
             drzi = _co_drzi(v, pm_spatne)
+            # Že se při tom tahá dovnitř prach, musí být vidět —
+            # jinak se z karty nedá poznat, proč prach během větrání
+            # roste a integrace nic nedělá.
+            prach_lez = (", prach se přitom tahá zvenčí, ale vzduch je "
+                         "teď přednější" if p.pm_tahne_zvenci else "")
             if drzi:
                 return beze_zmeny(
-                    f"větrá se, drží to {drzi}, CO2 {v.co2:.0f}", True)
-            return beze_zmeny(f"větrá se, CO2 {v.co2:.0f}", True)
+                    f"větrá se, drží to {drzi}, CO2 {v.co2:.0f}"
+                    + prach_lez, True)
+            return beze_zmeny(f"větrá se, CO2 {v.co2:.0f}" + prach_lez,
+                              True)
 
         dt = max(t_in - v.t_out, 1.0)
         if v.t_out >= v.cil - 1:
@@ -1847,6 +1919,11 @@ def pevna_pravidla_bytu() -> list[str]:
         f"Náhlý skok prachu o {Nastaveni.pm_skok:.0f} µg/m³ během "
         f"{Nastaveni.pm_skok_min:.0f} min se bere jako kouř nebo vaření "
         f"a větrá se i pod běžným prahem.",
+        f"Prach drží okno otevřené jen dokud klesá: když se "
+        f"{Nastaveni.pm_uceni_s / 60:.0f} min nezlepší aspoň "
+        f"o {PM_POKROK:.1f} µg/m³, přestane být důvodem zůstat "
+        f"otevřeno. Zavírat kvůli němu se nezačne — vydýchaný vzduch "
+        f"je přednější — ale větrání už o minutu neprodlouží.",
         f"Prach z venku musí být aspoň o {Nastaveni.pm_rozdil:.0f} "
         f"µg/m³ lepší, aby mělo smysl kvůli němu otevřít. Bez "
         f"venkovního čidla se to učí z toho, jak prach reaguje na "
