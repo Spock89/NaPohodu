@@ -3690,9 +3690,9 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if s.aktivni:
             return (tuple(s.puvodni_rgb or ind.TEPLA),
                     s.puvodni_jas if s.puvodni_jas is not None else 128)
-        jas = st.attributes.get("brightness") if sviti else None
-        return (self._rgb(st) if sviti else None) or ind.TEPLA, \
-            int(jas) if jas is not None else 128
+        hlaseny = st.attributes.get("brightness") if sviti else None
+        return ((self._rgb(st) if sviti else None) or ind.TEPLA,
+                int(hlaseny) if hlaseny is not None else 128)
 
     async def _indikator_krok(self, p: ConfigSubentry, d: dict[str, Any],
                               m: VysledekMistnosti, co2: float,
