@@ -219,6 +219,13 @@ CONF_I_KDYZ_NIKDO = "i_kdyz_nikdo_doma"
 CONF_OCHOTA = "ochota_vetrat"
 OCHOTA_VETRAT = ["ochotna", "normalne", "nerada"]
 CONF_T_VENKU_M = "t_venku_mistni"
+
+# Světelný indikátor CO2: pásek, který barvou ukazuje vydýchaný vzduch.
+# Adaptive Lighting je nepovinné — když je, bere se z něj výchozí barva
+# a jas a po výstraze se mu pásek vrátí.
+CONF_INDIKATOR = "indikator_co2"
+CONF_INDIKATOR_AL = "indikator_al"
+CONF_INDIKATOR_NABEH = "indikator_nabeh"
 CONF_RH_VENKU_M = "rh_venku_mistni"
 
 

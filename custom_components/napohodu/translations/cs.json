@@ -333,7 +333,9 @@
             "zvlhcovac": "Zvlhčovač",
             "vetrat": "Ruční žádost o vyvětrání",
             "poradi": "Pořadí na kartě",
-            "zaskleni": "Zasklení okna"
+            "zaskleni": "Zasklení okna",
+            "indikator_co2": "Světelný indikátor CO2",
+            "indikator_al": "Adaptive Lighting pásku"
           },
           "data_description": {
             "nazev": "Jak se místnost jmenuje. Tímto jménem ji pak přiřadíš k zóně.",
@@ -356,7 +358,9 @@
             "zvlhcovac": "Zvlhčovač, spínač nebo pomocník. V zimě vysychá vzduch a klesá pod třicet procent, což už vysušuje sliznice.",
             "vetrat": "Přepínače, kterými řekneš, že se má vyvětrat, i když čidla nic nehlásí. Na rozdíl od vynuceného otevření se drží běžná pravidla — vítr, déšť i teplotní meze platí dál, jen se místnost bere za dusnou, dokud přepínač nevypneš.",
             "poradi": "Kolikátá má být místnost na generované kartě. Nižší číslo výš. Při stejném čísle se řadí tak, jak místnosti vznikly.",
-            "zaskleni": "Podle zasklení se počítá, jak chladné je sklo, a z toho nejvyšší vlhkost, při které se ještě neorosí. V mrazu má sklo okolo pěti stupňů a při dvaadvaceti v pokoji a šedesáti procentech je rosný bod kolem čtrnácti — okno se tedy orosí, přestože vlhkost sama o sobě vypadá rozumně.\n\nHorní mez vlhkosti se tím v mrazu sama sníží. Při dvaadvaceti stupních a venkovních minus pěti vyjde pro dvojsklo 67 %, pro starší 53 %."
+            "zaskleni": "Podle zasklení se počítá, jak chladné je sklo, a z toho nejvyšší vlhkost, při které se ještě neorosí. V mrazu má sklo okolo pěti stupňů a při dvaadvaceti v pokoji a šedesáti procentech je rosný bod kolem čtrnácti — okno se tedy orosí, přestože vlhkost sama o sobě vypadá rozumně.\n\nHorní mez vlhkosti se tím v mrazu sama sníží. Při dvaadvaceti stupních a venkovních minus pěti vyjde pro dvojsklo 67 %, pro starší 53 %.",
+            "indikator_co2": "Barevný pásek, který ukazuje vydýchaný vzduch. Kus pod prahem „Otevřít nad CO2“ začne pomalu červenat a na prahu svítí naplno červeně. Při větrání přechází do zelené a po vyvětrání se vrátí do normálu. Když ho integrace kvůli výstraze rozsvítila, po ní ho zase zhasne — pokud ho mezitím nezapnulo něco jiného. Ve spánku nesvítí. Rozhoduje CO2 celé oblasti, stejně jako u okna.",
+            "indikator_al": "Nepovinné. Přepínač Adaptive Lighting, který pásek normálně řídí. Integrace z něj bere výchozí barvu a jas, během výstrahy mu pásek převezme a potom mu ho vrátí. Bez něj se pásek po výstraze vrátí do stavu, v jakém byl před ní."
           },
           "submit": "Další"
         },
@@ -487,7 +491,10 @@
             "vlhkost_mistnosti": "↳ a to v těchto místnostech",
             "noc_posun": "V noci posun cílové teploty",
             "pryc_utlum_topeni": "Útlum topení, když nikdo není doma",
-            "pryc_utlum_po_hodinach": "Utlumit až po"
+            "pryc_utlum_po_hodinach": "Utlumit až po",
+            "indikator_co2": "Světelný indikátor CO2",
+            "indikator_al": "Adaptive Lighting pásku",
+            "indikator_nabeh": "Náběh indikátoru CO2"
           },
           "data_description": {
             "nazev": "Jak se místnost jmenuje. Tímto jménem ji pak přiřadíš k zóně.",
@@ -567,7 +574,10 @@
             "plan_obsazeno": "Po dobu události se místnost bere za obsazenou, i když v ní nejsou čidla. Pro pokoje, kde se obsazenost mění po týdnech — host, pracovna, dětský pokoj.\n\nPřebíjí plán bytu i volbu Zdroj obsazenosti.",
             "plan_prazdno": "Opak předchozího. Čidlo ho ale přebije: když v místnosti opravdu někdo je, bere se za obsazenou — plán smí přítomnost jen přidat, nikdy ubrat.",
             "pryc_utlum_topeni": "O kolik ubrat téhle místnosti, když je byt prázdný. Nula znamená netlumit. Nevyplněné bere hodnotu z nastavení bytu. Rozsah je malý kvůli návratu, ne kvůli úspoře: zdivo se natápí hodiny, takže hlubší útlum znamená, že se do příjemného bytu vrátíš později.",
-            "pryc_utlum_po_hodinach": "Jak dlouho musí čidlo hlásit prázdný byt, než se tahle místnost utlumí. Nula tlumí hned. Nevyplněné bere hodnotu z nastavení bytu. Není to úspora, ale pojistka pro případ, že čidlo vypadává."
+            "pryc_utlum_po_hodinach": "Jak dlouho musí čidlo hlásit prázdný byt, než se tahle místnost utlumí. Nula tlumí hned. Nevyplněné bere hodnotu z nastavení bytu. Není to úspora, ale pojistka pro případ, že čidlo vypadává.",
+            "indikator_co2": "Barevný pásek, který ukazuje vydýchaný vzduch. Kus pod prahem „Otevřít nad CO2“ začne pomalu červenat a na prahu svítí naplno červeně. Při větrání přechází do zelené a po vyvětrání se vrátí do normálu. Když ho integrace kvůli výstraze rozsvítila, po ní ho zase zhasne — pokud ho mezitím nezapnulo něco jiného. Ve spánku nesvítí. Rozhoduje CO2 celé oblasti, stejně jako u okna.",
+            "indikator_al": "Nepovinné. Přepínač Adaptive Lighting, který pásek normálně řídí. Integrace z něj bere výchozí barvu a jas, během výstrahy mu pásek převezme a potom mu ho vrátí. Bez něj se pásek po výstraze vrátí do stavu, v jakém byl před ní.",
+            "indikator_nabeh": "Jak daleko pod prahem „Otevřít nad CO2“ začne pásek červenat. V noci se počítá od nočního prahu. Nula znamená bez náběhu: pásek zčervená rovnou na prahu."
           },
           "submit": "Další"
         },
@@ -636,7 +646,8 @@
             "prah_vykonu": "Odběr nad",
             "indicie_dobeh_min": "Doběh",
             "pryc_utlum_topeni": "Útlum topení, když nikdo není doma",
-            "pryc_utlum_po_hodinach": "Utlumit až po"
+            "pryc_utlum_po_hodinach": "Utlumit až po",
+            "indikator_nabeh": "Náběh indikátoru CO2"
           },
           "data_description": {
             "projezd_okna_s": "Jak dlouho pohon jede z jedné krajní polohy do druhé. Během jízdy se věří vlastnímu povelu, ne stavu entity.",
@@ -695,7 +706,8 @@
             "plan_obsazeno": "Po dobu události se místnost bere za obsazenou, i když v ní nejsou čidla. Pro pokoje, kde se obsazenost mění po týdnech — host, pracovna, dětský pokoj.\n\nPřebíjí plán bytu i volbu Zdroj obsazenosti.",
             "plan_prazdno": "Opak předchozího. Čidlo ho ale přebije: když v místnosti opravdu někdo je, bere se za obsazenou — plán smí přítomnost jen přidat, nikdy ubrat.",
             "pryc_utlum_topeni": "O kolik ubrat téhle místnosti, když je byt prázdný. Nula znamená netlumit. Nevyplněné bere hodnotu z nastavení bytu. Rozsah je malý kvůli návratu, ne kvůli úspoře: zdivo se natápí hodiny, takže hlubší útlum znamená, že se do příjemného bytu vrátíš později.",
-            "pryc_utlum_po_hodinach": "Jak dlouho musí čidlo hlásit prázdný byt, než se tahle místnost utlumí. Nula tlumí hned. Nevyplněné bere hodnotu z nastavení bytu. Není to úspora, ale pojistka pro případ, že čidlo vypadává."
+            "pryc_utlum_po_hodinach": "Jak dlouho musí čidlo hlásit prázdný byt, než se tahle místnost utlumí. Nula tlumí hned. Nevyplněné bere hodnotu z nastavení bytu. Není to úspora, ale pojistka pro případ, že čidlo vypadává.",
+            "indikator_nabeh": "Jak daleko pod prahem „Otevřít nad CO2“ začne pásek červenat. V noci se počítá od nočního prahu. Nula znamená bez náběhu: pásek zčervená rovnou na prahu."
           }
         }
       },
@@ -1176,6 +1188,9 @@
       },
       "pryc_utlum_po_hodinach": {
         "name": "Utlumit až po"
+      },
+      "indikator_nabeh": {
+        "name": "Náběh indikátoru CO2"
       }
     },
     "switch": {

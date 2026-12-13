@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import EVENT_CALL_SERVICE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
@@ -150,6 +150,10 @@ async def async_setup_entry(hass: HomeAssistant,
     # podle entry_id. V hass.data zůstávají jen věci sdílené napříč
     # zápisy, tedy uložené stavy žaluzií pro služby.
     entry.runtime_data = koordinator
+    # Světelný indikátor CO2 potřebuje vědět, když pásek zapne někdo
+    # jiný — po výstraze ho pak nezhasne.
+    entry.async_on_unload(hass.bus.async_listen(
+        EVENT_CALL_SERVICE, koordinator.cizi_volani))
 
     mistnosti = sum(1 for p in entry.subentries.values()
                     if p.subentry_type == PODENTITA_MISTNOST)

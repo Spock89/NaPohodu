@@ -885,6 +885,39 @@ procent, což už vysušuje sliznice.
 Povel jde vždy jen při změně. Opakované zapínání už zapnuté čističky nic
 nezlepší.
 
+### Světelný indikátor CO2
+
+Barevný LED pásek ukáže, jak je vydýcháno, dřív než se pohne okno. Pásek
+se vybere v nastavení místnosti, k němu nepovinně přepínač Adaptive
+Lighting, který ho normálně řídí.
+
+Pásek se řídí **tímtéž CO2 a týmiž prahy jako okno** — nejhorší hodnotou
+oblasti a prahy „Otevřít nad CO2“ a „Zavřít pod CO2“. Svítí tedy červeně
+přesně tehdy, kdy se otevírá.
+
+- **Cesta nahoru.** Kus pod prahem otevření (šoupátko *Náběh indikátoru
+  CO2*, výchozí 55 ppm) pásek začne pomalu červenat a zesilovat z desetiny
+  jasu. Na prahu svítí plnou červenou. V noci se počítá od nočního prahu.
+- **Cesta dolů.** Barva se při klesání nevrací k bílé, ale od nejvyšší
+  dosažené hodnoty jede plynule do zelené. Na prahu zavření svítí jeden
+  cyklus zeleně a výstraha končí.
+- **Nedotažené vyvětrání.** Když CO2 klesne pod začátek náběhu, ale ani za
+  půl hodiny nedojde na práh zavření, výstraha skončí potichu, bez zelené.
+- **Spánek** výstrahu ukončí a pásek během něj nesvítí.
+
+Jas a výchozí barvu bere integrace z Adaptive Lighting a během výstrahy
+mu pásek převezme. Bez Adaptive Lighting vychází ze stavu, v jakém pásek
+byl před výstrahou.
+
+**Po výstraze:** pásek, který integrace kvůli výstraze rozsvítila, zase
+zhasne. Když ho ale mezitím zapnulo něco jiného — automatizace po západu
+slunce, ruka na dashboardu — zůstane svítit a vrátí se Adaptive Lighting.
+Pozná se to podle volání služby `light.turn_on` na ten pásek, které
+nepochází od integrace ani od Adaptive Lighting. Zapnutí přes oblast,
+skupinu nebo scénu se takhle nepozná.
+
+Rozdělaná výstraha přežije restart, takže pásek nezůstane červený.
+
 ### Obsazenost z více důkazů
 
 Pohybové čidlo nevidí sedícího člověka a po vybití baterie zamrzne.
@@ -2124,6 +2157,19 @@ not shortly after a command (the drive coasts and reports its position
 late), and the drift must be confirmed twice in a row. The hold survives
 a restart; only the **Line up blinds** button and the internal-state
 reset get past it.
+
+### CO2 light indicator
+
+A colour LED strip can show stale air before the window moves. Pick the
+strip in the room settings, optionally with the Adaptive Lighting switch
+that normally drives it. The strip follows the same CO2 and thresholds as
+the window: it starts turning red a little below *Open above CO2* (the
+*CO2 indicator ramp* slider, 55 ppm by default), is fully red at the
+threshold, fades to green from the peak while airing and returns to
+normal at *Close below CO2*. If airing stalls for half an hour, the alert
+ends quietly. Sleep ends it too. A strip the integration switched on for
+the alert is switched off afterwards, unless something else switched it on
+in the meantime.
 
 ### Humidifier and purifier
 

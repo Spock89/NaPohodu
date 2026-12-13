@@ -1439,3 +1439,175 @@ def test_cidlo_z_yaml_bez_unique_id_se_nehlasi_jako_chybejici(ha):
     assert k._entita_existuje("sensor.pozdni") is True
     # a co nezná ani jedna strana
     assert k._entita_existuje("sensor.nikde") is False
+
+
+# ------------------------------------------------- světelný indikátor CO2
+
+def _s_indikatorem(c, al=True, noc=False):
+    """Obývák s páskem; noc přes celý den, nebo vůbec."""
+    data = {c.CONF_OKNA: ["cover.obyvak"],
+            c.CONF_TEPLOTY: ["sensor.t_obyvak"],
+            c.CONF_CO2: ["sensor.co2"],
+            c.CONF_INDIKATOR: "light.pasek"}
+    if al:
+        data[c.CONF_INDIKATOR_AL] = "switch.al_pasek"
+    podentity = [Podentita(c.PODENTITA_MISTNOST, "Obývák", data)]
+    nastaveni = {c.CONF_T_VENKU: "sensor.venku",
+                 c.CONF_DOMA: "binary_sensor.doma",
+                 c.CONF_NOC_OD: "00:00:00",
+                 c.CONF_NOC_DO: "23:59:59" if noc else "00:00:00"}
+    return podentity, nastaveni
+
+
+def _stavy_pasku(co2, pasek="off"):
+    stavy = _stavy()
+    stavy["sensor.co2"] = Stav(str(co2), {"unit_of_measurement": "ppm"})
+    stavy["light.pasek"] = Stav(pasek, {"color_mode": "color_temp",
+                                        "brightness": 200,
+                                        "rgb_color": [255, 180, 100],
+                                        "color_temp_kelvin": 2900})
+    stavy["switch.al_pasek"] = Stav("on", {"brightness_pct": 100.0,
+                                           "rgb_color": [255, 167, 87]})
+    return stavy
+
+
+def _pasek(hass):
+    return [(o, j, d) for o, j, d in hass.services.volano
+            if o in ("light", "adaptive_lighting")]
+
+
+def _cyklus_s_co2(k, hass, co2, pasek=None):
+    hass.states._h["sensor.co2"] = Stav(str(co2),
+                                        {"unit_of_measurement": "ppm"})
+    if pasek is not None:
+        st = hass.states._h["light.pasek"]
+        st.state = pasek
+    hass.services.volano.clear()
+    asyncio.run(k._async_update_data())
+    return _pasek(hass)
+
+
+def test_indikator_rozsviti_cervene_a_prevezme_pasek(ha):
+    ko = ha
+    from napohodu import const as c
+
+    podentity, nastaveni = _s_indikatorem(c)
+    k, hass = _koordinator(ko, c, podentity, _stavy_pasku(820), nastaveni)
+    asyncio.run(k.async_nacti())
+    asyncio.run(k._async_update_data())
+
+    volano = _pasek(hass)
+    zapnuti = [d for o, j, d in volano if (o, j) == ("light", "turn_on")]
+    assert zapnuti and zapnuti[0]["rgb_color"] == [255, 0, 0]
+    assert zapnuti[0]["brightness"] == 255
+    assert ("adaptive_lighting", "set_manual_control",
+            {"entity_id": "switch.al_pasek", "lights": ["light.pasek"],
+             "manual_control": True}) in volano
+    atr = k.mistnosti["id_Obývák"].atributy["indikator_co2"]
+    assert atr["vystraha"] is True and atr["cervena"] == 800
+
+
+def test_indikator_po_vyvetrani_zezelena_a_zhasne(ha):
+    ko = ha
+    from napohodu import const as c
+
+    podentity, nastaveni = _s_indikatorem(c)
+    k, hass = _koordinator(ko, c, podentity, _stavy_pasku(820), nastaveni)
+    asyncio.run(k.async_nacti())
+    asyncio.run(k._async_update_data())
+
+    zelena = _cyklus_s_co2(k, hass, 600, pasek="on")
+    assert any(j == "turn_on" and d.get("rgb_color") == [0, 255, 0]
+               for o, j, d in zelena)
+    konec = _cyklus_s_co2(k, hass, 600)
+    assert ("adaptive_lighting", "set_manual_control",
+            {"entity_id": "switch.al_pasek", "lights": ["light.pasek"],
+             "manual_control": False}) in konec
+    assert any(j == "turn_off" for o, j, d in konec)
+    assert k.mistnosti["id_Obývák"].atributy[
+        "indikator_co2"]["vystraha"] is False
+
+
+def test_indikator_zapnuty_odjinud_po_vystraze_sviti(ha):
+    """Automatizace po západu zapnula pásek během výstrahy."""
+    ko = ha
+    from napohodu import const as c
+    from homeassistant.core import Context, Event
+
+    podentity, nastaveni = _s_indikatorem(c)
+    k, hass = _koordinator(ko, c, podentity, _stavy_pasku(820), nastaveni)
+    asyncio.run(k.async_nacti())
+    asyncio.run(k._async_update_data())
+
+    # vlastní povel se za cizí nepočítá
+    k.cizi_volani(Event("call_service", {
+        "domain": "light", "service": "turn_on",
+        "service_data": {"entity_id": "light.pasek"}},
+        Context(id=k._nase_kontexty[-1])))
+    # ani Adaptive Lighting
+    k.cizi_volani(Event("call_service", {
+        "domain": "light", "service": "turn_on",
+        "service_data": {"entity_id": ["light.pasek"]}},
+        Context(id="01JABCDEF0:al:abcd:dpt:1")))
+    assert not k._indikatory["id_Obývák"].cizi_zapnuti
+    k.cizi_volani(Event("call_service", {
+        "domain": "light", "service": "turn_on",
+        "service_data": {"entity_id": ["light.pasek"]}}, Context()))
+    assert k._indikatory["id_Obývák"].cizi_zapnuti
+
+    _cyklus_s_co2(k, hass, 600, pasek="on")
+    konec = _cyklus_s_co2(k, hass, 600)
+    assert not any(j == "turn_off" for o, j, d in konec)
+    assert any((o, j) == ("adaptive_lighting", "apply") for o, j, d in konec)
+
+
+def test_indikator_v_noci_od_nocniho_prahu(ha):
+    """V noci okno otevírá až noční práh, pásek tedy červená až od něj."""
+    ko = ha
+    from napohodu import const as c
+
+    podentity, nastaveni = _s_indikatorem(c, noc=True)
+    k, hass = _koordinator(ko, c, podentity, _stavy_pasku(850), nastaveni)
+    asyncio.run(k.async_nacti())
+    asyncio.run(k._async_update_data())
+    assert not _pasek(hass)
+    atr = k.mistnosti["id_Obývák"].atributy["indikator_co2"]
+    assert atr["vystraha"] is False and atr["cervena"] == 1000
+
+
+def test_indikator_bez_al_vrati_puvodni_stav(ha):
+    ko = ha
+    from napohodu import const as c
+
+    podentity, nastaveni = _s_indikatorem(c, al=False)
+    k, hass = _koordinator(ko, c, podentity,
+                           _stavy_pasku(820, pasek="on"), nastaveni)
+    asyncio.run(k.async_nacti())
+    asyncio.run(k._async_update_data())
+    assert not any(o == "adaptive_lighting" for o, j, d in _pasek(hass))
+
+    _cyklus_s_co2(k, hass, 600)
+    konec = _cyklus_s_co2(k, hass, 600)
+    navrat = [d for o, j, d in konec if j == "turn_on"]
+    assert navrat and navrat[-1]["color_temp_kelvin"] == 2900
+    assert navrat[-1]["brightness"] == 200
+
+
+def test_indikator_vystraha_prezije_restart(ha):
+    ko = ha
+    from napohodu import const as c
+
+    podentity, nastaveni = _s_indikatorem(c)
+    k, hass = _koordinator(ko, c, podentity, _stavy_pasku(820), nastaveni)
+    asyncio.run(k.async_nacti())
+    asyncio.run(k._async_update_data())
+    asyncio.run(k._uloziste_pameti.async_save(k._uloz_pameti()))
+
+    k2, hass2 = _koordinator(ko, c, podentity, _stavy_pasku(700, "on"),
+                             nastaveni)
+    asyncio.run(k2.async_nacti())
+    assert k2._indikatory["id_Obývák"].aktivni
+    asyncio.run(k2._async_update_data())
+    # pokračuje cestou dolů, ne od nuly
+    zapnuti = [d for o, j, d in _pasek(hass2) if j == "turn_on"]
+    assert zapnuti and zapnuti[0]["rgb_color"][1] > 0

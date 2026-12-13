@@ -333,7 +333,9 @@
             "zvlhcovac": "Humidifier",
             "vetrat": "Manual request to air out",
             "poradi": "Order on the card",
-            "zaskleni": "Window glazing"
+            "zaskleni": "Window glazing",
+            "indikator_co2": "CO2 light indicator",
+            "indikator_al": "Adaptive Lighting of the strip"
           },
           "data_description": {
             "nazev": "What the room is called. You use this name to assign it to a zone.",
@@ -356,7 +358,9 @@
             "zvlhcovac": "A humidifier, a switch or a helper. In winter the air dries out and drops below thirty percent, which already dries your airways.",
             "vetrat": "Switches that say you want the room aired out even though the sensors report nothing. Unlike a forced opening, the usual rules hold — wind, rain and the temperature limits still apply, the room is merely treated as stale until you switch it off.",
             "poradi": "Where the room belongs on the generated card. A lower number goes higher. With equal numbers they follow the order in which the rooms were created.",
-            "zaskleni": "The glazing tells us how cold the glass is, and from that the highest humidity at which it still does not fog up. In frost the glass sits around five degrees, and with twenty-two in the room and sixty percent the dew point is about fourteen — so the window fogs up even though the humidity itself looks reasonable.\n\nThe upper humidity limit therefore lowers itself in frost. At twenty-two degrees and minus five outside it comes out at 67 % for double glazing and 53 % for older glazing."
+            "zaskleni": "The glazing tells us how cold the glass is, and from that the highest humidity at which it still does not fog up. In frost the glass sits around five degrees, and with twenty-two in the room and sixty percent the dew point is about fourteen — so the window fogs up even though the humidity itself looks reasonable.\n\nThe upper humidity limit therefore lowers itself in frost. At twenty-two degrees and minus five outside it comes out at 67 % for double glazing and 53 % for older glazing.",
+            "indikator_co2": "A colour strip that shows stale air. A little below the “Open above CO2” threshold it starts turning red, and at the threshold it is fully red. While airing it fades to green and after that it returns to normal. If the integration switched it on for the alert, it switches it off afterwards — unless something else switched it on in the meantime. It stays dark during sleep. It follows the CO2 of the whole area, like the window does.",
+            "indikator_al": "Optional. The Adaptive Lighting switch that normally drives the strip. The integration takes the default colour and brightness from it, takes the strip over during an alert and hands it back afterwards. Without it the strip returns to the state it had before the alert."
           },
           "submit": "Next"
         },
@@ -487,7 +491,10 @@
             "vlhkost_mistnosti": "↳ in these rooms",
             "noc_posun": "Night shift of the target temperature",
             "pryc_utlum_topeni": "Heating setback when nobody is home",
-            "pryc_utlum_po_hodinach": "Apply the setback after"
+            "pryc_utlum_po_hodinach": "Apply the setback after",
+            "indikator_co2": "CO2 light indicator",
+            "indikator_al": "Adaptive Lighting of the strip",
+            "indikator_nabeh": "CO2 indicator ramp"
           },
           "data_description": {
             "nazev": "What the room is called. You use this name to assign it to a zone.",
@@ -567,7 +574,10 @@
             "plan_obsazeno": "While the event runs, the room counts as occupied even with no sensors in it. For rooms whose use changes from week to week — a guest room, a study, a child's room.\n\nIt overrides both the home-wide plan and the Occupancy source setting.",
             "plan_prazdno": "The opposite of the previous one. A sensor overrides it: if somebody really is in the room, it counts as occupied — the plan may only add presence, never take it away.",
             "pryc_utlum_topeni": "How much to drop this room when the flat is empty. Empty takes the flat-wide value.",
-            "pryc_utlum_po_hodinach": "How long the flat must be empty before this room is set back. Empty takes the flat-wide value."
+            "pryc_utlum_po_hodinach": "How long the flat must be empty before this room is set back. Empty takes the flat-wide value.",
+            "indikator_co2": "A colour strip that shows stale air. A little below the “Open above CO2” threshold it starts turning red, and at the threshold it is fully red. While airing it fades to green and after that it returns to normal. If the integration switched it on for the alert, it switches it off afterwards — unless something else switched it on in the meantime. It stays dark during sleep. It follows the CO2 of the whole area, like the window does.",
+            "indikator_al": "Optional. The Adaptive Lighting switch that normally drives the strip. The integration takes the default colour and brightness from it, takes the strip over during an alert and hands it back afterwards. Without it the strip returns to the state it had before the alert.",
+            "indikator_nabeh": "How far below the “Open above CO2” threshold the strip starts turning red. At night it counts from the night threshold. Zero means no ramp: the strip turns red right at the threshold."
           },
           "submit": "Next"
         },
@@ -636,7 +646,8 @@
             "prah_vykonu": "Power draw above",
             "indicie_dobeh_min": "Run-on",
             "pryc_utlum_topeni": "Heating setback when nobody is home",
-            "pryc_utlum_po_hodinach": "Apply the setback after"
+            "pryc_utlum_po_hodinach": "Apply the setback after",
+            "indikator_nabeh": "CO2 indicator ramp"
           },
           "data_description": {
             "projezd_okna_s": "How long the drive takes from one end position to the other. While it travels we trust our own command, not the entity state.",
@@ -695,7 +706,8 @@
             "plan_obsazeno": "While the event runs, the room counts as occupied even with no sensors in it. For rooms whose use changes from week to week — a guest room, a study, a child's room.\n\nIt overrides both the home-wide plan and the Occupancy source setting.",
             "plan_prazdno": "The opposite of the previous one. A sensor overrides it: if somebody really is in the room, it counts as occupied — the plan may only add presence, never take it away.",
             "pryc_utlum_topeni": "How much to drop this room when the flat is empty. Empty takes the flat-wide value.",
-            "pryc_utlum_po_hodinach": "How long the flat must be empty before this room is set back. Empty takes the flat-wide value."
+            "pryc_utlum_po_hodinach": "How long the flat must be empty before this room is set back. Empty takes the flat-wide value.",
+            "indikator_nabeh": "How far below the “Open above CO2” threshold the strip starts turning red. At night it counts from the night threshold. Zero means no ramp: the strip turns red right at the threshold."
           }
         }
       },
@@ -1176,6 +1188,9 @@
       },
       "pryc_utlum_po_hodinach": {
         "name": "Apply the setback after"
+      },
+      "indikator_nabeh": {
+        "name": "CO2 indicator ramp"
       }
     },
     "switch": {

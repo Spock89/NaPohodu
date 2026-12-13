@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from .const import (CONF_CISTICKA, CONF_CLIMATE, CONF_CO2, CONF_MISTNOSTI,
+from .const import (CONF_CISTICKA, CONF_CLIMATE, CONF_CO2, CONF_INDIKATOR,
+                    CONF_MISTNOSTI,
                     CONF_OKNA, CONF_PM25, CONF_PORADI, CONF_RH_VNITRNI,
                     CONF_SPANEK, CONF_TEPLOTY, CONF_ZALUZIE,
                     CONF_ZVLHCOVAC, PODENTITA_MISTNOST, PODENTITA_SCENA,
@@ -73,6 +74,8 @@ def podklady(podentity: Iterable[Any],
                 znacky.add("co2")
             if pod.data.get(CONF_PM25) or pod.data.get(CONF_CISTICKA):
                 znacky.add("prach")
+            if pod.data.get(CONF_INDIKATOR):
+                znacky.add("indikator")
             out["vybaveni"][k] = znacky
             pm = pod.data.get(CONF_PM25) or []
             if pm:

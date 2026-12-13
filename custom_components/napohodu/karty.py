@@ -108,6 +108,8 @@ POSUVNIKY = [
      "V noci je práh vyšší, aby se neotvíralo kvůli maličkosti."),
     ("nouzove_otevrit_nad_co2", "Nouzově otevřít nad",
      "Nad tímhle se otevře, i když je zima nebo se spí."),
+    ("nabeh_indikatoru_co2", "Náběh indikátoru CO2",
+     "Jak daleko pod prahem otevření začne pásek červenat."),
 ]
 
 # Co je vidět pořád: stav, rozhodnutí a to, co se zrovna děje.
@@ -290,6 +292,7 @@ POTREBUJE = {
     "zavrit_pod_co2": "co2",
     "v_noci_otevrit_nad_co2": "co2",
     "nouzove_otevrit_nad_co2": "co2",
+    "nabeh_indikatoru_co2": "indikator",
 }
 
 # Delší vysvětlení pod šoupátkem. Patří sem jen to, co se z názvu

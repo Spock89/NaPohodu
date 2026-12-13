@@ -834,6 +834,7 @@ def test_odeslany_souhrn_prezije_znovunacteni(nahradni_ha):
         zvlhcuje: set = set()
         _dozvuk: dict = {}
         _naber: dict = {}
+        _indikatory: dict = {}
         _cizi_zadost: dict = {}
         _t_in_drive: dict = {}
         _zaluzie_rukou: dict = {}
@@ -2035,6 +2036,7 @@ def test_zvlhcovac_prezije_restart(nahradni_ha):
         zvlhcuje = {"loznice"}
         _dozvuk = {"obyvak": 1000.0}
         _naber: dict = {}
+        _indikatory: dict = {}
 
     snimek = Falesny()._uloz_pameti()
     assert snimek["_zvlhcuje"] == ["loznice"]

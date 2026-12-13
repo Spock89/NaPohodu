@@ -34,6 +34,7 @@ ZVLHCOVAC = "zvlhcovac"
 PRACH = "prach"
 TOPENI = "topeni"
 VETRA_SE = "vetra_se"    # vlastním oknem, nebo žádostí sousedovi
+INDIKATOR = "indikator"  # světelný indikátor CO2
 
 
 def vlastnosti(data: Mapping[str, Any] | None, v_zone: bool = False,
@@ -61,6 +62,7 @@ def vlastnosti(data: Mapping[str, Any] | None, v_zone: bool = False,
         # kolem cíle. Vzít jí je by znamenalo vzít jí jediný způsob,
         # jak se vyjádřit.
         VETRA_SE: okna or v_zone or vse,
+        INDIKATOR: vse or bool(d.get(c.CONF_INDIKATOR)),
     }
 
 
@@ -118,6 +120,8 @@ POTREBUJE: dict[str, str] = {
     c.CONF_CHLAZENI_MIN_VENKU: VETRA_SE,
     c.CONF_MEZ_DOLNI: VETRA_SE,
     c.CONF_MEZ_HORNI: VETRA_SE,
+    # Délka náběhu má smysl jen u místnosti s páskem.
+    c.CONF_INDIKATOR_NABEH: INDIKATOR,
     # Prach: čistička nebo čidlo prachu.
     c.CONF_PM_SPATNE: PRACH,
     c.CONF_PM_CISTO: PRACH,

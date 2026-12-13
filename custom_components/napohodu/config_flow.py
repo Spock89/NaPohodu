@@ -543,8 +543,18 @@ def _schema_mistnost() -> vol.Schema:
             ["fan", "switch", "input_boolean"], True),
         vol.Optional(c.CONF_ZVLHCOVAC): _ent(
             ["humidifier", "switch", "fan", "input_boolean"], True),
+        # --- Světelný indikátor CO2 ---
+        vol.Optional(c.CONF_INDIKATOR): _ent(["light"]),
+        vol.Optional(c.CONF_INDIKATOR_AL): _adaptive_lighting(),
     }
 )
+
+
+def _adaptive_lighting() -> selector.EntitySelector:
+    """Přepínač Adaptive Lighting. Nabízí jen jeho přepínače, jinak by
+    se v seznamu ztratil mezi všemi ostatními."""
+    return selector.EntitySelector(selector.EntitySelectorConfig(
+        domain=["switch"], integration="adaptive_lighting"))
 
 def _schema_chovani(mistnosti: Volby | None = None,
                     data: dict[str, Any] | None = None,
@@ -574,6 +584,7 @@ def _schema_chovani(mistnosti: Volby | None = None,
     ma_prach = v[vb.PRACH]
     ma_topeni = v[vb.TOPENI]
     vetra_se_tu = v[vb.VETRA_SE]
+    ma_indikator = v[vb.INDIKATOR]
 
     # Klíče schématu jsou `vol.Optional`/`vol.Required`, ne text.
     def kdyz(podminka: bool, pole: Pole) -> Pole:
@@ -602,6 +613,11 @@ def _schema_chovani(mistnosti: Volby | None = None,
                 _cislo(600, 2000, 25, "ppm"),
             vol.Optional(c.CONF_CO2_NOC_KRIZE, default=1250):
                 _cislo(800, 2500, 25, "ppm"),
+        }),
+        **kdyz(ma_indikator, {
+            # --- Světelný indikátor CO2 ---
+            vol.Optional(c.CONF_INDIKATOR_NABEH, default=55):
+                _cislo(0, 300, 5, "ppm"),
         }),
         **kdyz(ma_prach, {
             # --- Vzduch: prach ---

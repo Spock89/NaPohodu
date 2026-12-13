@@ -11,3 +11,4 @@ class UnitOfTemperature:
     CELSIUS="°C"
 
 ATTR_TEMPERATURE = "temperature"
+EVENT_CALL_SERVICE = "call_service"

@@ -166,6 +166,9 @@
       },
       "zmena_podminek": {
         "default": "mdi:thermometer-chevron-up"
+      },
+      "indikator_nabeh": {
+        "default": "mdi:led-strip-variant"
       }
     },
     "select": {

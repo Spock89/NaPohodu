@@ -8,6 +8,7 @@ jen ukazuje, co by udělala.
 from __future__ import annotations
 
 import copy
+from collections import deque
 import logging
 import uuid
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -16,7 +17,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import Context, Event, HomeAssistant, State, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers import entity_registry as er
@@ -31,7 +32,7 @@ from .number import MISTNOST as POSUVNIKY_MISTNOSTI
 from . import (core, dny, naber as nb, opravy as op, plan as pl,
                planovac as pz, podklady as pk, pritomnost as pr,
                prumery as pm, slunce as sl, sousedstvi as so,
-               vykon as vy, zpravy as zp, klima as kl)
+               vykon as vy, zpravy as zp, klima as kl, indikator as ind)
 
 try:      # dateutil je v Home Assistantu běžně k dispozici
     from dateutil.rrule import rrulestr
@@ -45,7 +46,8 @@ from .const import (
     CONF_DVERE,
     CONF_HYST_DEN_OTEVRIT, CONF_HYST_DEN_ZAVRIT, CONF_HYST_NOC_OTEVRIT,
     CONF_HYST_NOC_ZAVRIT, CONF_INDICIE_DOBEH, CONF_INDICIE_STAV,
-    CONF_INDICIE_VYKON, CONF_I_KDYZ_NIKDO, CONF_KLID_STINENI_MIN,
+    CONF_INDICIE_VYKON, CONF_INDIKATOR, CONF_INDIKATOR_AL,
+    CONF_INDIKATOR_NABEH, CONF_I_KDYZ_NIKDO, CONF_KLID_STINENI_MIN,
     CONF_KLIMA_CHLADIT_OD, CONF_KLIMA_DLOUHA, CONF_KLIMA_DLOUHA_H,
     CONF_KLIMA_ENTITA, CONF_KLIMA_POKOJE, CONF_KLIMA_SUSIT_OD,
     CONF_KLIMA_TOPIT_OD, CONF_KLIMA_UMI, CONF_KLIMA_UTLUM_CHLAZENI,
@@ -282,6 +284,12 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._uloziste_planu: Store[list[dict[str, Any]]] = Store(
             hass, 1, f"{DOMAIN}.plan")
         self.mistnosti: dict[str, VysledekMistnosti] = {}
+        # Světelný indikátor CO2: stav výstrahy a pásek každé místnosti.
+        self._indikatory: dict[str, ind.Stav] = {}
+        self._indikator_svetla: dict[str, str] = {}
+        # Kontexty našich vlastních povelů pásku. Podle nich se pozná
+        # zapnutí odjinud — po výstraze má pak pásek zůstat svítit.
+        self._nase_kontexty: deque[str] = deque(maxlen=50)
 
     def vynuluj_stavy(self) -> None:
         """Zapomene vnitřní stavy rozhodování, nic uživatelského.
@@ -397,6 +405,12 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # den vyjde pár — zahodit je restartem by znamenalo začínat
         # od nuly po každé aktualizaci.
         out["_naber"] = {pid: k.uloz() for pid, k in self._naber.items()}
+        # Rozdělaná výstraha indikátoru. Bez ní by restart nechal pásek
+        # červený: nová výstraha by nezačala, protože CO2 už je pod
+        # začátkem náběhu, a stará by o sobě nevěděla.
+        out["_indikatory"] = {pid: s.uloz()
+                              for pid, s in self._indikatory.items()
+                              if s.aktivni}
         return out
 
     async def _nacti_pameti(self) -> None:
@@ -406,6 +420,9 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._dozvuk = dict(ulozene.pop("_dozvuk", None) or {})
         self._naber = {pid: nb.Naber.nacti(z) for pid, z
                        in (ulozene.pop("_naber", None) or {}).items()}
+        self._indikatory = {
+            pid: ind.Stav.nacti(z) for pid, z
+            in (ulozene.pop("_indikatory", None) or {}).items()}
         # Restart je pro aerosol totéž co vypnutí: dokud prach neklesne
         # do čistého pásma, bere se pořád za zvlhčovačův. Skutečný stav
         # zařízení se doplní v prvním cyklu.
@@ -1947,6 +1964,9 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             pm_prah_cisto=self.hodnota(
                 p.subentry_id, CONF_PM_CISTO,
                 float(d.get(CONF_PM_CISTO, 20.0))))
+        # Pásek ukazuje totéž CO2 a tytéž prahy, podle kterých se
+        # rozhoduje okno — jinak by svítil červeně, zatímco okno stojí.
+        await self._indikator_krok(p, d, m, v.co2, nast, cas_s)
 
         # Každá mez sama o sobě vypadá rozumně, konflikt s cílem je
         # vidět až dohromady. Bez tohohle by okno jen nefungovalo
@@ -3606,6 +3626,175 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             z: self._poloha_krytu(z) for z in (d.get(CONF_ZALUZIE) or [])}
 
     # ------------------------------------------------------------ detaily
+
+    # ------------------------------------------------------- indikátor
+
+    @callback
+    def cizi_volani(self, udalost: Event) -> None:
+        """Někdo jiný zapnul pásek, který svítí kvůli výstraze.
+
+        Sleduje se volání služby, ne stav: pásek už svítí, takže by se
+        zapnutí ve stavu neprojevilo, a stav po našem vlastním povelu
+        hlásí zařízení s kontextem, který nepoznáme. Vlastní povely
+        Adaptive Lighting se nepočítají — to pásek nezapíná, jen ho
+        přizpůsobuje.
+        """
+        data = udalost.data
+        if data.get("domain") != "light" or data.get("service") != "turn_on":
+            return
+        kontext = udalost.context
+        if kontext.id in self._nase_kontexty or (
+                kontext.parent_id and kontext.parent_id in self._nase_kontexty):
+            return
+        if ":al:" in (kontext.id or ""):
+            return
+        cile = (data.get("service_data") or {}).get("entity_id")
+        cile = {cile} if isinstance(cile, str) else set(cile or [])
+        for pid, svetlo in self._indikator_svetla.items():
+            s = self._indikatory.get(pid)
+            if s is not None and s.aktivni and svetlo in cile:
+                s.cizi_zapnuti = True
+
+    async def _indikator_sluzba(self, obor: str, sluzba: str,
+                                data: dict[str, Any]) -> None:
+        kontext = Context()
+        self._nase_kontexty.append(kontext.id)
+        try:
+            await self.hass.services.async_call(
+                obor, sluzba, data, blocking=False, context=kontext)
+        except Exception as e:  # pragma: no cover - výpadek pásku
+            _LOGGER.warning("NaPohodu: indikátor %s.%s selhal: %s",
+                            obor, sluzba, e)
+
+    @staticmethod
+    def _rgb(st: State | None) -> tuple[int, ...] | None:
+        hodnota = st.attributes.get("rgb_color") if st is not None else None
+        if hodnota is None or len(hodnota) != 3:
+            return None
+        return tuple(int(x) for x in hodnota)
+
+    def _indikator_zaklad(self, s: ind.Stav, st: State,
+                          st_al: State | None,
+                          sviti: bool) -> tuple[tuple[int, ...], int]:
+        """Barva a jas, ze kterých výstraha vychází a kam se vrací.
+
+        S Adaptive Lighting to, co by právě nastavilo ono. Bez něj
+        stav pásku před výstrahou; během ní už pásek hlásí naši barvu,
+        proto se bere zapamatovaný.
+        """
+        if st_al is not None:
+            procenta = self._cislo_z(st_al.attributes.get("brightness_pct"))
+            jas = int(round((procenta if procenta is not None else 50.0)
+                            * 2.55))
+            return self._rgb(st_al) or ind.TEPLA, jas
+        if s.aktivni:
+            return (tuple(s.puvodni_rgb or ind.TEPLA),
+                    s.puvodni_jas if s.puvodni_jas is not None else 128)
+        jas = st.attributes.get("brightness") if sviti else None
+        return (self._rgb(st) if sviti else None) or ind.TEPLA, \
+            int(jas) if jas is not None else 128
+
+    async def _indikator_krok(self, p: ConfigSubentry, d: dict[str, Any],
+                              m: VysledekMistnosti, co2: float,
+                              nast: core.Nastaveni, cas_s: float) -> None:
+        """Světelný indikátor CO2 místnosti. Rozhoduje modul `indikator`."""
+        pid = p.subentry_id
+        svetlo = d.get(CONF_INDIKATOR)
+        if not svetlo:
+            self._indikatory.pop(pid, None)
+            self._indikator_svetla.pop(pid, None)
+            return
+        self._indikator_svetla[pid] = svetlo
+        s = self._indikatory.setdefault(pid, ind.Stav())
+        st = self._stav(svetlo)
+        if st is None:
+            return             # pásek nehlásí; až se ozve, pokračuje se
+        al = d.get(CONF_INDIKATOR_AL)
+        st_al = self._stav(al)
+        sviti = st.state == "on"
+
+        # V noci se otevírá až od nočního prahu, takže i pásek červená
+        # až od něj. Spánek se tu nepočítá — ve spánku pásek nesvítí.
+        noc = core._je_noc(self._hodina_ted, nast, False)
+        otevrit = nast.co2_noc if noc else nast.co2_otevrit
+        nabeh = self.hodnota(pid, CONF_INDIKATOR_NABEH,
+                             float(d.get(CONF_INDIKATOR_NABEH,
+                                         ind.NABEH_PPM)))
+        prahy = ind.prahy(otevrit, nast.co2_zavrit, nabeh)
+        zaklad_rgb, zaklad_jas = self._indikator_zaklad(s, st, st_al, sviti)
+
+        bylo = s.aktivni
+        povel = ind.krok(s, co2, prahy, bool(m.klid), cas_s,
+                         zaklad_rgb, zaklad_jas, sviti)
+        if s.aktivni and not bylo and sviti:
+            # Jak pásek vypadal před výstrahou, ať se do toho dá vrátit.
+            s.puvodni_rgb = list(self._rgb(st) or ind.TEPLA)
+            jas = st.attributes.get("brightness")
+            s.puvodni_jas = int(jas) if jas is not None else None
+            kelvin = (st.attributes.get("color_temp_kelvin")
+                      if st.attributes.get("color_mode") == "color_temp"
+                      else None)
+            s.puvodni_kelvin = int(kelvin) if kelvin is not None else None
+
+        if povel.konec:
+            await self._indikator_vrat(svetlo, al, s, povel)
+            self._indikatory[pid] = ind.Stav()
+        elif povel.rgb is not None:
+            cil = [*povel.rgb, int(povel.jas or 0)]
+            # Bílá znamená, že barvu přepsal někdo jiný — nejčastěji
+            # automatizace, která pásek po západu slunce zapne.
+            prepsano = st.attributes.get("color_mode") == "color_temp"
+            if cil != s.posledni or not sviti or prepsano:
+                await self._indikator_sluzba("light", "turn_on", {
+                    "entity_id": svetlo, "rgb_color": list(povel.rgb),
+                    "brightness": povel.jas, "transition": 2})
+                if al:
+                    # Až po rozsvícení: Adaptive Lighting při zapnutí
+                    # světla ruční řízení samo zruší.
+                    await self._indikator_sluzba(
+                        "adaptive_lighting", "set_manual_control",
+                        {"entity_id": al, "lights": [svetlo],
+                         "manual_control": True})
+                s.posledni = cil
+
+        stav = self._indikatory.get(pid)
+        m.atributy["indikator_co2"] = (
+            {"vystraha": True, "vrchol": round(stav.vrchol),
+             "zacatek": round(prahy.start), "cervena": round(prahy.plna),
+             "zelena": round(prahy.konec)}
+            if stav is not None and stav.aktivni
+            else {"vystraha": False, "zacatek": round(prahy.start),
+                  "cervena": round(prahy.plna),
+                  "zelena": round(prahy.konec)})
+
+    async def _indikator_vrat(self, svetlo: str, al: str | None,
+                              s: ind.Stav, povel: ind.Povel) -> None:
+        """Konec výstrahy: pásek zpátky do normálu, nebo zhasnout."""
+        _LOGGER.info("NaPohodu: indikátor %s — konec výstrahy (%s)%s",
+                     svetlo, povel.duvod, ", zhasínám" if povel.zhasnout
+                     else "")
+        if al:
+            await self._indikator_sluzba(
+                "adaptive_lighting", "set_manual_control",
+                {"entity_id": al, "lights": [svetlo],
+                 "manual_control": False})
+        if povel.zhasnout:
+            await self._indikator_sluzba(
+                "light", "turn_off", {"entity_id": svetlo, "transition": 2})
+        elif al:
+            await self._indikator_sluzba(
+                "adaptive_lighting", "apply",
+                {"entity_id": al, "lights": [svetlo],
+                 "turn_on_lights": False, "transition": 2})
+        else:
+            data: dict[str, Any] = {"entity_id": svetlo, "transition": 2}
+            if s.puvodni_jas is not None:
+                data["brightness"] = s.puvodni_jas
+            if s.puvodni_kelvin is not None:
+                data["color_temp_kelvin"] = s.puvodni_kelvin
+            else:
+                data["rgb_color"] = list(s.puvodni_rgb or ind.TEPLA)
+            await self._indikator_sluzba("light", "turn_on", data)
 
     def _okno_otevreno(self, eid: str | None, pamet: core.Pamet,
                        cas_s: float = 0.0, projezd_s: float = 120.0) -> bool:
