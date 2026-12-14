@@ -113,6 +113,9 @@
       "min_drzeni_min": {
         "default": "mdi:timer-lock"
       },
+      "narazove_max_min": {
+        "default": "mdi:weather-windy"
+      },
       "narazove_odstup": {
         "default": "mdi:weather-windy"
       },

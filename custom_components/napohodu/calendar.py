@@ -89,6 +89,38 @@ def _udalosti(z: dict[str, Any], od: datetime, do: datetime,
         for a, b, puvod in pz.rozbal_s_puvodem(z, od, do, rrulestr)]
 
 
+# Jak se scéna jmenuje v kalendáři plánu a jak se do něj píše.
+PRED_SCENOU = "scéna:"
+
+
+def _zaznam_sceny(pid: str | None, d: dict[str, Any],
+                  kw: dict[str, Any]) -> dict[str, Any]:
+    """Záznam scény z události panelu.
+
+    Celodenní událost pozná podle toho, že panel pošle datum bez
+    času. Okno dne se k záznamu uloží opsané, ne odkazem: rozbalení
+    pak nepotřebuje znát scénu a funguje i po jejím smazání.
+    """
+    zacatek = kw.get("dtstart") or kw.get("start")
+    return {
+        "uid": uuid.uuid4().hex,
+        "druh": "scena",
+        "scena": pid,
+        "nazev_sceny": d.get("nazev"),
+        # Opis pro případ, že scénu smažeš: plán se tím nerozsype,
+        # jen zamrzne v podobě, v jaké byl zadán. Stejné pravidlo
+        # jako u skupin.
+        "opis": {"prazdno": d.get("prazdno") or [],
+                 "zavreno": d.get("zavreno") or [],
+                 "cil": d.get("cil") or {}},
+        "celodenni": not isinstance(zacatek, datetime),
+        "okno": d.get("okno") or ["07:00", "18:00"],
+        "od": zacatek, "do": kw.get("dtend") or kw.get("end"),
+        "rrule": kw.get("rrule"),
+        "popis": kw.get("description") or d.get("popis") or "",
+    }
+
+
 async def _zaloz(k: NaPohoduCoordinator, zaznam: dict[str, Any]) -> None:
     """Zapíše záznam, nebo dialogu v panelu řekne, proč to nejde."""
     potiz = k.plan_over(zaznam)
@@ -134,17 +166,25 @@ class KalendarPlanu(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
         s pravidlem by panel ani jádro nepoznaly.
         """
         out = []
+        sceny = self.coordinator.sceny()
         for z in self.coordinator.plan_zaznamy():
-            if z.get("druh") == "scena":
-                continue      # scéna má vlastní kalendář, tady by jen dublovala
             # Stará nepochopená událost se jmenuje tak, jak ji člověk
             # napsal — jinak by nepoznal, kterou má smazat. Nová už
             # nevznikne, odmítne se při zadání.
-            nazev = (f"nerozumím: {z.get('nazev_rucne') or '?'}"
-                     if z.get("druh") == "nerozumim"
-                     else pz.nazev(z["druh"],
-                                   z.get("mistnost") or z.get("skupina"),
-                                   z.get("cil")))
+            if z.get("druh") == "scena":
+                # Plán je jeden a scény do něj patří: přehled, ve
+                # kterém chybí půlka toho, co je naplánované, není
+                # přehled. Jméno se bere živé, opis je pro scénu,
+                # která už neexistuje.
+                ziva = sceny.get(z.get("scena") or "") or {}
+                nazev = (f"{PRED_SCENOU} "
+                         f"{ziva.get('nazev') or z.get('nazev_sceny') or '?'}")
+            elif z.get("druh") == "nerozumim":
+                nazev = f"nerozumím: {z.get('nazev_rucne') or '?'}"
+            else:
+                nazev = pz.nazev(z["druh"],
+                                 z.get("mistnost") or z.get("skupina"),
+                                 z.get("cil"))
             out += _udalosti(z, od, do, nazev)
         return sorted(out, key=lambda u: u.start)
 
@@ -157,8 +197,24 @@ class KalendarPlanu(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
         a dialog řekne, jak to napsat — uložit to a ozvat se den
         před událostí by bylo pozdě.
         """
-        druh, mistnost, skupina, cil = self.coordinator.plan_z_nazvu(
-            kw.get("summary") or "")
+        nazev = (kw.get("summary") or "").strip()
+        if nazev.lower().startswith(PRED_SCENOU):
+            # Scéna se pozná podle jména za dvojtečkou. Neznámé jméno
+            # se odmítne — záznam by neměl na co odkazovat.
+            jmeno = nazev[len(PRED_SCENOU):].strip().lower()
+            sceny = self.coordinator.sceny()
+            pid = next((x for x, d in sceny.items()
+                        if str(d.get("nazev") or "").lower() == jmeno), None)
+            if pid is None:
+                znam = ", ".join(f"„{PRED_SCENOU} {d.get('nazev')}“"
+                                 for d in sceny.values()) or "žádnou"
+                raise HomeAssistantError(
+                    f"Scénu „{nazev[len(PRED_SCENOU):].strip()}“ neznám. "
+                    f"Znám: {znam}.")
+            await _zaloz(self.coordinator,
+                         _zaznam_sceny(pid, sceny[pid], kw))
+            return
+        druh, mistnost, skupina, cil = self.coordinator.plan_z_nazvu(nazev)
         await _zaloz(self.coordinator, {
             "uid": uuid.uuid4().hex,
             "druh": druh, "mistnost": mistnost, "cil": cil,
@@ -193,6 +249,11 @@ class KalendarSceny(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
     """
 
     _attr_has_entity_name = True
+    # V panelu Kalendář není: všechno, co je naplánované, ukazuje
+    # kalendář plánu, a tenhle by každý den scény ukázal podruhé —
+    # a kalendář vybrané scény potřetí. Entita zůstává pro karty
+    # a kdo ji v panelu chce, odkryje si ji v jejím nastavení.
+    _attr_entity_registry_visible_default = False
     _attr_icon: str | None = "mdi:calendar-star"
     _attr_supported_features = (CalendarEntityFeature.CREATE_EVENT
                                 | CalendarEntityFeature.DELETE_EVENT)
@@ -246,36 +307,9 @@ class KalendarSceny(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
         return sorted(out, key=lambda u: u.start)
 
     async def async_create_event(self, **kw: Any) -> None:
-        """Den označený v kalendáři scény.
-
-        Celodenní událost pozná podle toho, že panel pošle datum bez
-        času. Okno dne se k záznamu uloží opsané, ne odkazem: rozbalení
-        pak nepotřebuje znát scénu a funguje i po jejím smazání.
-        """
-        zacatek = kw.get("dtstart") or kw.get("start")
-        konec = kw.get("dtend") or kw.get("end")
-        celodenni = not isinstance(zacatek, datetime)
-        if celodenni:
-            zacatek = dt_util.start_of_local_day(zacatek)
-            konec = dt_util.start_of_local_day(konec)
-        d = self._definice()
-        await _zaloz(self.coordinator, {
-            "uid": uuid.uuid4().hex,
-            "druh": "scena",
-            "scena": self._komu(),
-            "nazev_sceny": d.get("nazev"),
-            # Opis pro případ, že scénu smažeš: plán se tím nerozsype,
-            # jen zamrzne v podobě, v jaké byl zadán. Stejné pravidlo
-            # jako u skupin.
-            "opis": {"prazdno": d.get("prazdno") or [],
-                     "zavreno": d.get("zavreno") or [],
-                     "cil": d.get("cil") or {}},
-            "celodenni": celodenni,
-            "okno": d.get("okno") or ["07:00", "18:00"],
-            "od": zacatek, "do": konec,
-            "rrule": kw.get("rrule"),
-            "popis": kw.get("description") or d.get("popis") or "",
-        })
+        """Den označený v kalendáři scény."""
+        await _zaloz(self.coordinator,
+                     _zaznam_sceny(self._komu(), self._definice(), kw))
 
     async def async_delete_event(self, uid: str,
                                  recurrence_id: str | None = None,

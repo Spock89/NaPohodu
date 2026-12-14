@@ -353,7 +353,8 @@ MISTO_BYTOVEHO = {"nikdo": "prazdno", "vic": "obsazeno"}
 
 NAPOVEDA = ("Názvu nerozumím. Pro celý byt napiš „prázdno“ nebo "
             "„příchod“, pro místnost třeba „Ložnice: nikdo tu nebude“, "
-            "„Ložnice: zavřená okna“ nebo „Ložnice: cíl 21,5“.")
+            "„Ložnice: zavřená okna“ nebo „Ložnice: cíl 21,5“, pro scénu "
+            "„scéna: “ a její jméno.")
 
 
 def z_nazvu(nazev: str, mistnosti: Iterable[str],

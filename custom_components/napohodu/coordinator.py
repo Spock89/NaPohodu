@@ -53,6 +53,7 @@ from .const import (
     CONF_KLIMA_TOPIT_OD, CONF_KLIMA_UMI, CONF_KLIMA_UTLUM_CHLAZENI,
     CONF_KLIMA_UTLUM_TOPENI, CONF_KLIMA_V_POKOJI, CONF_KONTAKT_M,
     CONF_MAX_STARI, CONF_MEZ_DOLNI, CONF_MEZ_HORNI, CONF_MIN_DRZENI,
+    CONF_NARAZOVE_MAX,
     CONF_MISTNOSTI, CONF_NARAZ, CONF_NARAZOVE, CONF_NARAZOVE_ODSTUP,
     CONF_NARAZ_PRAH, CONF_NAZEV, CONF_NEJDRIV_ZNOVU, CONF_NOC_DO,
     CONF_NOC_OD, CONF_NOC_POSUN, CONF_NOC_PREDSTIH,
@@ -1916,6 +1917,9 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             min_drzeni_s=int(self.hodnota(
                 p.subentry_id, CONF_MIN_DRZENI,
                 float(d.get(CONF_MIN_DRZENI, 20))) * 60),
+            narazove_max_s=int(self.hodnota(
+                p.subentry_id, CONF_NARAZOVE_MAX,
+                float(d.get(CONF_NARAZOVE_MAX, 30))) * 60),
             hyst_den_otevrit=self.hodnota(
                 p.subentry_id, CONF_HYST_DEN_OTEVRIT,
                 float(d.get(CONF_HYST_DEN_OTEVRIT, 2.5))),

@@ -600,6 +600,8 @@ def _schema_chovani(mistnosti: Volby | None = None,
                 _cislo(10, 600, 10, "s"),
             vol.Optional(c.CONF_MIN_DRZENI, default=20):
                 _cislo(1, 120, 1, "min"),
+            vol.Optional(c.CONF_NARAZOVE_MAX, default=30):
+                _cislo(5, 120, 5, "min"),
             vol.Optional(c.CONF_RUCNI_KLID, default=30):
                 _cislo(0, 240, 5, "min"),
         }),

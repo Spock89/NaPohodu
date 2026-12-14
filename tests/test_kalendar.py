@@ -56,6 +56,11 @@ class Koordinator:
     def plan_skupiny(self):
         return {}
 
+    def sceny(self):
+        return {"id_ho": {"nazev": "Home Office",
+                          "okno": ["07:00", "18:00"],
+                          "cil": {"Dílna": 21.0}}}
+
     potiz = None
 
     def plan_over(self, z):
@@ -162,6 +167,51 @@ def test_stara_nepochopena_udalost_se_jmenuje_po_svem(kalendar):
     v = asyncio.run(_entita(kalendar, k).async_get_events(
         None, datetime(2026, 10, 1), datetime(2026, 12, 1)))
     assert v[0].summary == "nerozumím: Dovolená"
+
+
+def test_plan_ukazuje_i_sceny(kalendar):
+    """Přehled na dashboardu je kalendář plánu. Scény v něm chyběly,
+    takže den scény nebyl vidět tam, kde se člověk dívá, co má
+    naplánováno — a v panelu byl naopak dvakrát."""
+    den = datetime(2026, 10, 26)
+    k = Koordinator([
+        {"uid": "s", "druh": "scena", "scena": "id_ho",
+         "nazev_sceny": "Home Office (staré jméno)", "celodenni": True,
+         "okno": ["07:00", "18:00"], "od": den,
+         "do": den + timedelta(days=1), "rrule": None},
+        {"uid": "x", "druh": "scena", "scena": "smazana",
+         "nazev_sceny": "Hlídání", "celodenni": True,
+         "okno": ["08:00", "20:00"], "od": den,
+         "do": den + timedelta(days=1), "rrule": None}])
+    v = asyncio.run(_entita(kalendar, k).async_get_events(
+        None, datetime(2026, 10, 20), datetime(2026, 11, 5)))
+    # jméno živé scény; u smazané to z doby zadání
+    assert [(u.summary, u.start.hour) for u in v] == [
+        ("scéna: Home Office", 7), ("scéna: Hlídání", 8)]
+
+
+def test_scena_jde_zalozit_i_v_kalendari_planu(kalendar):
+    """Kalendáře scén v panelu nejsou, takže scéna se tam zadává
+    názvem — stejným, jakým ji kalendář plánu ukazuje."""
+    from datetime import date
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    k = Koordinator()
+    e = _entita(kalendar, k)
+    asyncio.run(e.async_create_event(
+        dtstart=date(2026, 10, 26), dtend=date(2026, 10, 27),
+        summary="Scéna: home office", rrule="FREQ=WEEKLY"))
+    z, = k.zapsane
+    assert (z["druh"], z["scena"], z["celodenni"]) == ("scena", "id_ho", True)
+    assert z["okno"] == ["07:00", "18:00"] and z["rrule"] == "FREQ=WEEKLY"
+    assert z["opis"]["cil"] == {"Dílna": 21.0}
+
+    with pytest.raises(HomeAssistantError, match="scéna: Home Office"):
+        asyncio.run(e.async_create_event(
+            dtstart=date(2026, 10, 26), dtend=date(2026, 10, 27),
+            summary="scéna: Dovolená"))
+    assert len(k.zapsane) == 1
 
 
 # ------------------------------------------------------- kalendář scény

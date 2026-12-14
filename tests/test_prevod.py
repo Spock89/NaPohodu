@@ -275,3 +275,37 @@ def test_smazat_zarizeni_jde_jen_u_osirelych(modul):
     assert smi({("jina_integrace", "l1")}) is True
     # Dvojí identifikátor: stačí jeden živý, aby se nemazalo.
     assert smi({("jina_integrace", "x"), (c.DOMAIN, "l1")}) is False
+
+
+def test_kalendare_scen_se_z_panelu_schovaji_jen_jednou(modul):
+    """Den scény ukazuje kalendář plánu; kalendář scény a kalendář
+    vybrané scény by ho v panelu ukázaly podruhé a potřetí. Schovají
+    se, ale jen jednou — kdo si je odkryje, tomu zůstanou."""
+    m, c = modul
+    from homeassistant.helpers import entity_registry as er
+
+    zapis = _Zapis([])
+    hass = _Hass()
+    hass.registr = er.Registr([
+        er.RegistrZapis("calendar.napohodu_plan", "zapis_plan",
+                        config_entry_id="zapis"),
+        er.RegistrZapis("calendar.napohodu_home_office", "zapis_s1_scena",
+                        config_entry_id="zapis"),
+        er.RegistrZapis("calendar.napohodu_scena", "zapis_vybrana_scena",
+                        config_entry_id="zapis"),
+        er.RegistrZapis("calendar.cizi_scena", "x_scena",
+                        config_entry_id="jiny"),
+    ])
+
+    def skryte():
+        return {z.entity_id for z in hass.registr.zapisy
+                if z.hidden_by is not None}
+
+    m._skryj_kalendare_scen(hass, zapis)
+    assert skryte() == {"calendar.napohodu_home_office",
+                        "calendar.napohodu_scena"}
+
+    # člověk si jeden odkryje a integrace se znovu načte
+    hass.registr.async_get("calendar.napohodu_home_office").hidden_by = None
+    m._skryj_kalendare_scen(hass, zapis)
+    assert skryte() == {"calendar.napohodu_scena"}

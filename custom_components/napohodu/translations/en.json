@@ -457,6 +457,7 @@
             "t_venku_mistni": "Own outdoor temperature",
             "rh_venku_mistni": "Own outdoor humidity",
             "min_drzeni_min": "Shortest time to hold a position",
+            "narazove_max_min": "Burst ventilation at most",
             "odvzdusneni_h": "Bleeding at the start of the season",
             "odvzdusneni_t": "Temperature while bleeding",
             "stineni_predstih": "Shading lead time",
@@ -537,6 +538,7 @@
             "t_venku_mistni": "When the window opens onto a balcony or a conservatory, the air behind it differs from the one at the façade. Enter a sensor from there and it overrides the global outdoor temperature.",
             "rh_venku_mistni": "Humidity from the same spot, for the dew point.",
             "min_drzeni_min": "The shortest time the window stays in the position it reached. It keeps it from flying back and forth.\n\nAfter this time it is also checked that the ventilation works at all: if neither CO2 nor the temperature moved for the better, the window closes and the pause doubles with every further futile attempt. Emergency ventilation and a manual request are not held by this.",
+            "narazove_max_min": "How long this window may stay open during burst ventilation. Burst ventilation runs on time, not on a condition: after this time the window closes even if the air is not yet fresh. It closes sooner as soon as the reason is gone. Ordinary ventilation is not affected.",
             "odvzdusneni_h": "After the season starts, a high temperature is held for this long so the valve stays open and the pipework bleeds itself. Zero means do not bleed.",
             "odvzdusneni_t": "A temperature that guarantees a fully open valve. It is not meant to heat, only to open.",
             "stineni_predstih": "Shading starts once the temperature passes the target. The lead says how much earlier — in degrees, not in time. Zero means only on passing it; one degree means: target 25, shade from 24.",
@@ -592,6 +594,7 @@
           "data": {
             "projezd_okna_s": "Window travel time",
             "min_drzeni_min": "Shortest time to hold a position",
+            "narazove_max_min": "Burst ventilation at most",
             "rucni_klid_min": "After a manual change, leave alone for",
             "co2_otevrit": "Open above CO2",
             "co2_zavrit": "Close below CO2",
@@ -652,6 +655,7 @@
           "data_description": {
             "projezd_okna_s": "How long the drive takes from one end position to the other. While it travels we trust our own command, not the entity state.",
             "min_drzeni_min": "The shortest time the window stays in the position it reached. It keeps it from flying back and forth.\n\nAfter this time it is also checked that the ventilation works at all: if neither CO2 nor the temperature moved for the better, the window closes and the pause doubles with every further futile attempt. Emergency ventilation and a manual request are not held by this.",
+            "narazove_max_min": "How long this window may stay open during burst ventilation. Burst ventilation runs on time, not on a condition: after this time the window closes even if the air is not yet fresh. It closes sooner as soon as the reason is gone. Ordinary ventilation is not affected.",
             "rucni_klid_min": "When you open or close the window by hand, any ventilation in progress is dropped and for this long nothing interferes with the window. Wind and rain will still close it. Zero means the automation carries on at once.",
             "co2_otevrit": "Above this value ventilation starts. The worst value in the whole zone is used. It can also be changed with the slider on the dashboard — it is the same value. A change here moves the slider, because we treat it as an explicit instruction.",
             "co2_zavrit": "Below this value the air is cleared. Between the thresholds nothing happens on purpose. It can also be changed with the slider on the dashboard — it is the same value. A change here moves the slider, because we treat it as an explicit instruction.",
@@ -1146,6 +1150,9 @@
       },
       "min_drzeni_min": {
         "name": "Shortest time to hold a position"
+      },
+      "narazove_max_min": {
+        "name": "Burst ventilation at most"
       },
       "rucni_klid_min": {
         "name": "After a manual change, leave alone for"

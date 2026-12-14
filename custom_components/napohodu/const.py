@@ -209,6 +209,10 @@ CONF_RUCNI_KLID_ZALUZIE = "rucni_klid_zaluzie_min"
 CONF_OKNA = "okna"
 CONF_PROJEZD_M = "projezd_okna_s"
 CONF_MIN_DRZENI = "min_drzeni_min"
+# Nejdelší doba, po kterou smí okno zůstat otevřené při nárazovém
+# větrání. Každé okno ji má svoji: velké okno vymění vzduch rychleji
+# než ventilačka.
+CONF_NARAZOVE_MAX = "narazove_max_min"
 CONF_RUCNI_KLID = "rucni_klid_min"
 CONF_KONTAKT_M = "kontakt_okna"
 CONF_ZDROJ_OKENNIHO_M = "zdroj_okenniho"

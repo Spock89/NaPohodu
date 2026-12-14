@@ -392,16 +392,29 @@ def test_drzeni_stavu_ma_vlastni_kod():
 
 # ------------------------------------------- společné nárazové větrání
 
-def test_narazove_bezi_jako_bezne_ale_zavre_driv():
-    """Dřív se pulz zkracoval na pevných deset minut. Teď běží stejně
-    dlouho, jen se zavře, jakmile důvod pomine."""
+def test_narazove_bezi_tak_dlouho_jak_ma_okno_nastaveno():
+    """Délku nárazového pulzu určuje šoupátko okna. Dřív se brala
+    stejná jako u běžného větrání, tedy z rozpočtu tepla — a ten
+    v mrazu vyjde vždycky na spodní hranici, takže se nedala změnit.
+    Výchozí hodnota je těch třicet minut, které platily dosud."""
+    from dataclasses import replace
+
+    v = stary(co2=900, t_in=21, t_out=14.5, cil=25.5, narazove=True)
+    s, _ = krok(v)
+    assert s.limit_s == 30 * 60
+    assert "nárazově nejvýš na 30 min" in s.duvod
+
+    kratsi, _ = rozhodni(v, Pamet(cas_povelu_s=v.cas_s - 9999),
+                         replace(N, narazove_max_s=10 * 60)), None
+    assert kratsi.limit_s == 10 * 60
+    assert "nejvýš na 10 min" in kratsi.duvod
+
+    # běžného větrání se nastavení netýká
     bez, _ = krok(stary(co2=900, t_in=21, t_out=14.5, cil=25.5))
-    s, _ = krok(stary(co2=900, t_in=21, t_out=14.5, cil=25.5, narazove=True))
-    assert bez.limit_s == s.limit_s
-    assert "nárazově" in s.duvod
-    # text říká čas, protože pulz na čas doopravdy dojede; že se umí
-    # zavřít i dřív, hlídá test_narazovy_pulz_zavre_hned_po_splneni
-    assert "nejvýš na" in s.duvod
+    jine, _ = rozhodni(stary(co2=900, t_in=21, t_out=14.5, cil=25.5),
+                       Pamet(cas_povelu_s=v.cas_s - 9999),
+                       replace(N, narazove_max_s=10 * 60)), None
+    assert bez.limit_s == jine.limit_s > 10 * 60
 
 
 def test_narazove_prebiji_zastupce():

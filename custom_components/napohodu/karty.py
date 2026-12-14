@@ -11,7 +11,6 @@ dashboard, který sis nakreslil sám.
 from __future__ import annotations
 
 import math
-import unicodedata
 from collections.abc import Callable, Collection
 from typing import Any
 
@@ -68,6 +67,9 @@ POSUVNIKY = [
     ("nejkratsi_doba_drzeni_polohy", "Nejkratší doba držení polohy",
      "Jak dlouho okno zůstane v poloze, do které dojelo. Po téhle době "
      "se zároveň ověří, že větrání vůbec zabírá."),
+    ("narazove_vetrat_nejdele", "Nárazově větrat nejdéle",
+     "Jak dlouho smí tohle okno zůstat otevřené při nárazovém větrání. "
+     "Po téhle době se zavře, i když vzduch ještě vyvětraný není."),
     ("po_rucnim_zasahu_nechat_byt", "Po ručním zásahu nechat být",
      "Když sáhneš na okno rukou, automatika se do něj tak dlouho "
      "neplete."),
@@ -279,6 +281,7 @@ POTREBUJE = {
     "pojistka_nevychladit_pod": "okno",
     "pojistka_neprehrat_nad": "okno",
     "nejkratsi_doba_drzeni_polohy": "okno",
+    "narazove_vetrat_nejdele": "okno",
     "po_rucnim_zasahu_nechat_byt": "okno",
     "chladit_jen_pri_venkovni_teplote_nad": "okno",
     "po_rucnim_prestaveni_zaluzii_nechat_byt": "zaluzie",
@@ -633,17 +636,6 @@ def _budiky_mistnosti(prah: dict[str, Any] | None,
              "    cards:"] + karty + [""])
 
 
-def klic_jmena(nazev: str) -> str:
-    """Jméno na identifikátor entity. Totéž co `const.klic`.
-
-    Vlastní kopie schválně: tenhle modul musí jít naimportovat sám
-    o sobě, bez zbytku integrace, aby se karta dala skládat i v testu.
-    """
-    bez = unicodedata.normalize(
-        "NFKD", nazev).encode("ascii", "ignore").decode()
-    return "".join(z if z.isalnum() else "_" for z in bez.lower()).strip("_")
-
-
 def _napoveda_planu(mistnosti: list[str], skupiny: list[str],
                     sceny: list[str] | None = None,
                     s_okny: set[str] | None = None) -> list[str]:
@@ -701,10 +693,10 @@ def _napoveda_planu(mistnosti: list[str], skupiny: list[str],
                  " vedou na totéž. Jeden den: zaškrtni ho v mřížce"
                  " výš. Opakovaně: vyber v nabídce „scéna: …“ a"
                  " použij *Jak často* — mřížka vzorec neumí."
-                 " Nebo rukou v kalendáři té scény (" + ", ".join(
-                     f"`calendar.napohodu_{klic_jmena(x)}`"
-                     for x in sceny) + "), kde se dá zadat i opakování"
-                 " v panelu Kalendář. Celodenní událost znamená"
+                 " Nebo rukou v panelu Kalendář, v kalendáři"
+                 " **NaPohodu Plán**, názvem " + ", ".join(
+                     f"`scéna: {x}`" for x in sceny) + " — i s"
+                 " opakováním. Celodenní událost znamená"
                  " „použij okno dne té scény\".")
     c.append("")
     return c

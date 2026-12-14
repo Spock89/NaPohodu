@@ -121,8 +121,12 @@ Stačí, aby vzduch potřebovala jedna místnost, a otevřou se všechna okna,
 kterým v tom nic nebrání. Vítr, déšť, pojistky nebo prázdný byt
 zůstávají v platnosti a okno tam prostě zavřené zůstane.
 
-Nárazové větrání smí jít pod běžnou spodní hranici třiceti minut, protože
-o krátkost tady jde. Ve výchozím stavu je vypnuté.
+Jak dlouho smí okno při nárazovém větrání zůstat otevřené, říká
+šoupátko **Nárazově větrat nejdéle**, které má každá místnost
+s ovládaným oknem (výchozích 30 minut, 5–120). Je to strop: zavře se
+dřív, jakmile důvod pomine, a po téhle době i tehdy, když vzduch ještě
+vyvětraný není. Běžného větrání se netýká. Ve výchozím stavu je
+nárazové větrání vypnuté.
 
 ### Zastupování mezi oblastmi
 
@@ -224,8 +228,8 @@ Za tím prahem se **neotvírá kvůli příjemnému počasí**, protože venku
 žádné není. Větrá se jen z důvodu — kvůli CO2, prachu nebo teplotě — a
 **zavře se hned, jakmile důvod pomine**, místo aby se čekalo na dojetí
 celého cyklu — a to včetně nejkratší doby držení polohy, kterou nárazové
-zavření obchází. Délka pulzu zůstává stejná jako jindy; mění se jen to,
-že může skončit dřív.
+zavření obchází. Nejdelší dobu pulzu určuje šoupátko okna *Nárazově větrat
+nejdéle*; skončit může i dřív.
 
 V hlášce proto stojí **čas, ne podmínka**: „nárazově nejvýš na 30 min".
 Dřív tam bylo „zavřu, jakmile důvod pomine" — slib, který se neplní,
@@ -1128,6 +1132,15 @@ znamená, protože význam je uložený v záznamu, ne v názvu. Překlep
 v názvu tak nemůže nic vypnout a nehrozí ani zápis do nesprávného
 kalendáře. V panelu Kalendář se ukazuje jako každý jiný, takže se
 odtud dá i prohlížet a mazat.
+
+**V panelu Kalendář je jen tenhle jeden kalendář a je v něm všechno,
+včetně dnů scén.** Kalendáře jednotlivých scén a kalendář vybrané
+scény existují dál jako entity pro karty, ale v panelu jsou schované —
+jinak by se den scény ukazoval dvakrát až třikrát a v přehledu na
+dashboardu by naopak chyběl. Scéna se v panelu zadá názvem
+„scéna: Home Office"; neznámé jméno se odmítne a hláška vypíše, které
+scény jsou. Kdo chce kalendář scény v panelu vidět, odkryje si ho
+v nastavení té entity a už mu zůstane.
 
 **Co by nic neudělalo, to se nezaloží.** Platí to pro panel Kalendář,
 kalendáře scén i formulář na dashboardu a důvod se dozvíš hned —

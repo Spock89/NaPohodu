@@ -124,6 +124,27 @@ def _uklid(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 smaz(zapis, pod.title)
 
 
+def _skryj_kalendare_scen(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Jednou schová kalendáře scén z panelu Kalendář.
+
+    Nové entity se zakládají rovnou schované; tohle je pro ty, které
+    v registru už jsou z dřívějška. Dělá se to jednou na entitu a
+    poznamená se to k ní — kdo si kalendář odkryje, tomu už zůstane.
+    """
+    registr = er.async_get(hass)
+    for zapis in er.async_entries_for_config_entry(registr, entry.entry_id):
+        if zapis.domain != "calendar" \
+                or not zapis.unique_id.endswith("_scena"):
+            continue
+        if DOMAIN in zapis.options and zapis.options[DOMAIN].get("skryto"):
+            continue
+        if zapis.hidden_by is None:
+            registr.async_update_entity(
+                zapis.entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION)
+        registr.async_update_entity_options(
+            zapis.entity_id, DOMAIN, {"skryto": True})
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Služby musí existovat dřív než zápis konfigurace.
 
@@ -162,6 +183,7 @@ async def async_setup_entry(hass: HomeAssistant,
     _LOGGER.info("NaPohodu: %d místností, %d zón", mistnosti, zony)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMY)
+    _skryj_kalendare_scen(hass, entry)
     entry.async_on_unload(entry.add_update_listener(_znovu_nacti))
     return True
 

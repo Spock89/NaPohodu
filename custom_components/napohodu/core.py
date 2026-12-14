@@ -96,6 +96,9 @@ class Nastaveni:
     dest_prah: float = 0.3     # nad tímhle se zavírá, i když je vynuceno
     projezd_s: int = 120
     min_drzeni_s: int = 20 * 60
+    # Nárazové větrání je na čas: po téhle době se zavře, i když
+    # vzduch ještě vyvětraný není.
+    narazove_max_s: int = 30 * 60
     # Po marném větrání se další pokus čeká na změnu venkovních
     # podmínek, ne na hodiny. Čas je jen zástupná veličina — skutečný
     # důvod, proč to nešlo, bylo venku.
@@ -1847,6 +1850,10 @@ def rozhodni(v: Vstup, p: Pamet, n: Nastaveni = Nastaveni()) -> Rozhodnuti:
         p.narazove_pulz = zkraceno
         limit_s = min(max(minuty, nejmene_minut), 120) * 60
         if zkraceno:
+            # Délku nárazového pulzu určuje nastavení okna, ne rozpočet
+            # tepla: ten v mrazu, kdy nárazové větrání běží, vychází
+            # vždycky na spodní hranici.
+            limit_s = n.narazove_max_s
             # Nárazové větrání je na čas, ne na splnění podmínky:
             # dojede a zavře se, i když je vzduch pořád špatný.
             # Dokud tu stálo „zavřu, jakmile důvod pomine", byl to

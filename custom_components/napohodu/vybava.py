@@ -95,6 +95,7 @@ POTREBUJE: dict[str, str] = {
     # Okna: časování pohonu a ruční klid patří k oknu, kterým se hýbe.
     c.CONF_PROJEZD_M: OKNA,
     c.CONF_MIN_DRZENI: OKNA,
+    c.CONF_NARAZOVE_MAX: OKNA,
     c.CONF_RUCNI_KLID: OKNA,
     "ovladat_okno": OKNA,
     "otevirat_i_pro_pohodu": OKNA,

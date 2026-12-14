@@ -457,6 +457,7 @@
             "t_venku_mistni": "Vlastní venkovní teplota",
             "rh_venku_mistni": "Vlastní venkovní vlhkost",
             "min_drzeni_min": "Nejkratší doba držení polohy",
+            "narazove_max_min": "Nárazově větrat nejdéle",
             "odvzdusneni_h": "Odvzdušnění na začátku sezóny",
             "odvzdusneni_t": "Teplota při odvzdušnění",
             "stineni_predstih": "Předstih stínění",
@@ -537,6 +538,7 @@
             "t_venku_mistni": "Když okno vede na balkon nebo do zimní zahrady, je za ním jiný vzduch než na fasádě. Zadej čidlo odtud a přebije globální venkovní teplotu.",
             "rh_venku_mistni": "Vlhkost ze stejného místa, kvůli rosnému bodu.",
             "min_drzeni_min": "Nejkratší doba, po kterou okno zůstane v poloze, do které dojelo. Brání tomu, aby lítalo sem a tam.\n\nPo téhle době se zároveň ověří, že větrání vůbec zabírá: když se ani CO2, ani teplota neposunuly k lepšímu, okno se zavře a pauza se s každým dalším marným pokusem zdvojnásobí. Nouzové větrání a ruční žádost tím neprochází.",
+            "narazove_max_min": "Jak dlouho smí tohle okno zůstat otevřené při nárazovém větrání. Nárazové větrání je na čas, ne na splnění podmínky: po téhle době se okno zavře, i když vzduch ještě není vyvětraný. Dřív se zavře, jakmile důvod pomine. Běžného větrání se to netýká.",
             "odvzdusneni_h": "Po začátku sezóny se tuhle dobu drží vysoká teplota, aby ventil zůstal otevřený a rozvod se sám odvzdušnil. Nula znamená neodvzdušňovat.",
             "odvzdusneni_t": "Teplota, která zaručí plně otevřený ventil. Nemá topit doopravdy, jen otevřít.",
             "stineni_predstih": "Stíní se, až když teplota překročí cíl. Předstih říká, o kolik dřív — ve stupních, ne v čase. Nula znamená až při překročení, jeden stupeň: cíl 25, stínit od 24.",
@@ -592,6 +594,7 @@
           "data": {
             "projezd_okna_s": "Doba projezdu okna",
             "min_drzeni_min": "Nejkratší doba držení polohy",
+            "narazove_max_min": "Nárazově větrat nejdéle",
             "rucni_klid_min": "Po ručním zásahu nechat být",
             "co2_otevrit": "Otevřít nad CO2",
             "co2_zavrit": "Zavřít pod CO2",
@@ -652,6 +655,7 @@
           "data_description": {
             "projezd_okna_s": "Jak dlouho pohon jede z jedné krajní polohy do druhé. Během jízdy se věří vlastnímu povelu, ne stavu entity.",
             "min_drzeni_min": "Nejkratší doba, po kterou okno zůstane v poloze, do které dojelo. Brání tomu, aby lítalo sem a tam.\n\nPo téhle době se zároveň ověří, že větrání vůbec zabírá: když se ani CO2, ani teplota neposunuly k lepšímu, okno se zavře a pauza se s každým dalším marným pokusem zdvojnásobí. Nouzové větrání a ruční žádost tím neprochází.",
+            "narazove_max_min": "Jak dlouho smí tohle okno zůstat otevřené při nárazovém větrání. Nárazové větrání je na čas, ne na splnění podmínky: po téhle době se okno zavře, i když vzduch ještě není vyvětraný. Dřív se zavře, jakmile důvod pomine. Běžného větrání se to netýká.",
             "rucni_klid_min": "Když okno otevřeš nebo zavřeš rukou, rozdělané větrání se zruší a tuhle dobu se do okna nemluví. Vítr a déšť ho zavřou i tak. Nula znamená hned pokračovat v automatice.",
             "co2_otevrit": "Nad touto hodnotou se začne větrat. Bere se nejhorší hodnota z celé oblasti. Dá se měnit i šoupátkem na dashboardu — je to tatáž hodnota. Změna tady šoupátko posune, protože ji bereme za výslovný pokyn.",
             "co2_zavrit": "Pod touto hodnotou je vyvětráno. Mezi prahy se schválně nic neděje. Dá se měnit i šoupátkem na dashboardu — je to tatáž hodnota. Změna tady šoupátko posune, protože ji bereme za výslovný pokyn.",
@@ -1146,6 +1150,9 @@
       },
       "min_drzeni_min": {
         "name": "Nejkratší doba držení polohy"
+      },
+      "narazove_max_min": {
+        "name": "Nárazově větrat nejdéle"
       },
       "rucni_klid_min": {
         "name": "Po ručním zásahu nechat být"

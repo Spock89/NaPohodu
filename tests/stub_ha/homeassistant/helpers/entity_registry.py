@@ -1,3 +1,11 @@
+import enum
+
+
+class RegistryEntryHider(enum.StrEnum):
+    INTEGRATION = "integration"
+    USER = "user"
+
+
 class RegistrZapis:
     def __init__(self, entity_id, unique_id="", domain=None,
                  platform="cizi", config_entry_id=None):
@@ -11,6 +19,8 @@ class RegistrZapis:
         # Která integrace entitu vyrobila. Podle toho se pozná vlastní
         # entita přiřazená jako cizí zařízení.
         self.platform = platform
+        self.hidden_by = None
+        self.options = {}
 
 
 class Registr:
@@ -35,13 +45,21 @@ class Registr:
         self.smazane.append(entity_id)
         self.zapisy = [z for z in self.zapisy if z.entity_id != entity_id]
 
-    def async_update_entity(self, entity_id, new_entity_id=None, **_k):
+    def async_update_entity(self, entity_id, new_entity_id=None, **k):
         for z in self.zapisy:
             if z.entity_id == entity_id:
+                if "hidden_by" in k:
+                    z.hidden_by = k["hidden_by"]
+                    return z
                 self.prejmenovane.append((entity_id, new_entity_id))
                 z.entity_id = new_entity_id or entity_id
                 return z
         return None
+
+    def async_update_entity_options(self, entity_id, domain, options):
+        z = self.async_get(entity_id)
+        z.options = {**z.options, domain: options}
+        return z
 
 
 _registr = Registr()
