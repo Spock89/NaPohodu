@@ -1916,9 +1916,10 @@ def pevna_pravidla_bytu() -> list[str]:
         f"Bez funkčního ventilátoru v čidle prachu se práh zvedá na "
         f"{Nastaveni.pm_prah_bez_ventilatoru:.0f} µg/m³, protože měření "
         f"bez nasávání podhodnocuje.",
-        f"Náhlý skok prachu o {Nastaveni.pm_skok:.0f} µg/m³ během "
-        f"{Nastaveni.pm_skok_min:.0f} min se bere jako kouř nebo vaření "
-        f"a větrá se i pod běžným prahem.",
+        f"Náhlý skok prachu o {Nastaveni.pm_skok:.0f} µg/m³ nad běžnou "
+        f"hodnotu se bere jako kouř nebo vaření a větrá se i pod běžným "
+        f"prahem — ale jen když je prachu aspoň "
+        f"{Nastaveni.pm_skok_min:.0f} µg/m³.",
         f"Prach drží okno otevřené jen dokud klesá: když se "
         f"{Nastaveni.pm_uceni_s / 60:.0f} min nezlepší aspoň "
         f"o {PM_POKROK:.1f} µg/m³, přestane být důvodem zůstat "

@@ -687,8 +687,8 @@ def _napoveda_planu(mistnosti: list[str], skupiny: list[str],
     c.append("      ```")
     c.append("      Zakládej je v kalendáři **NaPohodu Plán**"
              " (`calendar.napohodu_plan`); opakování v panelu funguje."
-             " Čemu integrace nerozumí, zůstane uložené a ozve se"
-             " zprávou — nespolkne se to tiše.")
+             " Čemu integrace nerozumí, to se nezaloží a dialog"
+             " hned řekne, jak to napsat.")
     if nejake_okno:
         c.append("      *Nikdo tu nebude = utlumí topení a okna nechá"
                  " jet dál. Zavřená okna = drží okno zavřené, i když"

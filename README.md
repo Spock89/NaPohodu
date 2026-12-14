@@ -1129,6 +1129,38 @@ v názvu tak nemůže nic vypnout a nehrozí ani zápis do nesprávného
 kalendáře. V panelu Kalendář se ukazuje jako každý jiný, takže se
 odtud dá i prohlížet a mazat.
 
+**Co by nic neudělalo, to se nezaloží.** Platí to pro panel Kalendář,
+kalendáře scén i formulář na dashboardu a důvod se dozvíš hned —
+v dialogu panelu jako chybu, na dashboardu pod tlačítkem:
+
+- název, kterému integrace nerozumí, neznámá místnost, bytový povel
+  napsaný k místnosti („Ložnice: prázdno") nebo povel místnosti bez
+  místnosti („zavřená okna"). Rada, jak to napsat správně, je součástí
+  hlášky. Na velikosti písmen ve jménu místnosti nezáleží;
+- teplota mimo rozsah 10–30 °C;
+- událost, která už celá byla, a opakování, ze kterého žádný výskyt
+  nezbývá;
+- tatáž událost podruhé;
+- pravidlo opakování, které nejde přečíst. „Opakovat do data" se
+  převede samo a platí včetně toho dne.
+
+**Časy jsou místní a opakování drží hodinu na zdi.** „Každý všední den
+v osm" je v osm v zimě i v létě. Celodenní událost v kalendáři plánu
+platí od půlnoci do půlnoci.
+
+**U opakování hláška říká, kdy to opravdu nastane** — první a poslední
+výskyt. „Víkend" zadaný ve středu začne až v sobotu a „8×" znamená osm
+výskytů, tedy u víkendu čtyři víkendy, u „týdně" osm týdnů.
+
+**Z řady jde smazat jeden výskyt.** Panel se u opakované události
+zeptá, jestli smazat jen tuhle, nebo i všechny další, a integrace
+udělá právě to. Řada, ze které nic nezbylo, zmizí celá.
+
+Pole Od a Do na dashboardu po restartu nenabízejí čas, který už byl.
+U **scény** se z formuláře bere jen den z pole Od — scéna má vlastní
+okno dne; víc dní se nakliká v mřížce nebo opakováním a hláška to
+připomene, když Do ukazuje na jiný den.
+
 **Události jdou zakládat přímo z dashboardu.** V sekci u obsazenosti se
 vybere co, odkdy a dokdy, volitelně jak často se to má opakovat, a
 zmáčkne se Naplánovat. Výsledek posledního stisku je vidět hned pod
@@ -1286,10 +1318,10 @@ upozorňuje pořád, se přestane číst.
 „Plán: 1. patro — zavřená okna, do 18:00 — držím okna zavřená."
 Hlásí se to, co právě platí, takže se pokryjí i cizí kalendáře
 a rozvrhy, a složený povel pošle jednu zprávu místo dvou. Zvlášť
-chodí **chyby v zadání** — nepochopený název z panelu Kalendář,
-neznámá místnost nebo skupina, naplánovaná teplota mimo rozsah,
-chybějící knihovna pro opakování. Chyba se hlásí **jednou na záznam**
-(nepochopená událost v kalendáři vydrží týdny) a **dopředu**, jakmile
+chodí **chyby v zadání**, které vzniknou až po založení — místnost,
+skupina nebo scéna mezitím smazaná či přejmenovaná, chybějící knihovna
+pro opakování, a záznamy ze starších verzí, které by dnes už založit
+nešly. Chyba se hlásí **jednou na záznam** a **dopředu**, jakmile
 spadne do nejbližšího dne — dozvědět se o ní ve chvíli, kdy měla
 zabrat, už k ničemu není.
 

@@ -56,11 +56,16 @@ class Koordinator:
     def plan_skupiny(self):
         return {}
 
+    potiz = None
+
+    def plan_over(self, z):
+        return self.potiz
+
     async def plan_zapis(self, z):
         self.zapsane.append(z)
 
-    async def plan_smaz(self, uid):
-        self.smazane.append(uid)
+    async def plan_smaz(self, uid, vyskyt=None, rozsah=None):
+        self.smazane.append((uid, vyskyt, rozsah))
 
 
 class Zapis:
@@ -100,13 +105,63 @@ def test_zalozeni_z_panelu_si_pamatuje_opakovani(kalendar):
     assert z["od"] == od and z["uid"]
 
 
-def test_mazani_bere_celou_radu(kalendar):
-    """Výjimky z opakování nevedeme, takže maže celou řadu."""
+def test_mazani_preda_co_panel_rekl(kalendar):
+    """Jeden výskyt, řada od něj dál, nebo všechno — rozhoduje se
+    v koordinátoru, entita to jen nesmí zahodit. Dřív zahazovala
+    a „smazat jen tuto událost" smazalo celou řadu."""
     k = Koordinator()
     e = _entita(kalendar, k)
-    asyncio.run(e.async_delete_event("a", recurrence_id="a-2",
+    asyncio.run(e.async_delete_event("a", recurrence_id="2026-10-27T08:00:00",
                                      recurrence_range="THISANDFUTURE"))
-    assert k.smazane == ["a"]
+    assert k.smazane == [("a", "2026-10-27T08:00:00", "THISANDFUTURE")]
+
+
+def test_vyskyt_z_rady_nese_pravidlo_a_svuj_zacatek(kalendar):
+    """Podle toho panel pozná řadu a při mazání se zeptá, jestli jen
+    tenhle výskyt. Jednorázová událost nenese ani jedno."""
+    k = Koordinator([
+        {"uid": "a", "druh": "obsazeno", "mistnost": "Ložnice",
+         "od": datetime(2026, 10, 20, 8, 0),
+         "do": datetime(2026, 10, 20, 15, 0),
+         "rrule": "FREQ=WEEKLY;COUNT=3"},
+        {"uid": "b", "druh": "zavreno", "mistnost": "Ložnice",
+         "od": datetime(2026, 10, 21, 8, 0),
+         "do": datetime(2026, 10, 21, 15, 0), "rrule": None}])
+    v = asyncio.run(_entita(kalendar, k).async_get_events(
+        None, datetime(2026, 10, 1), datetime(2026, 12, 1)))
+    rada = [u for u in v if u.uid == "a"]
+    assert [u.recurrence_id for u in rada] == [
+        "2026-10-20T08:00:00", "2026-10-27T08:00:00", "2026-11-03T08:00:00"]
+    assert all(u.rrule == "FREQ=WEEKLY;COUNT=3" for u in rada)
+    jedna, = [u for u in v if u.uid == "b"]
+    assert jedna.rrule is None and jedna.recurrence_id is None
+
+
+def test_co_nejde_zalozit_se_vrati_dialogu(kalendar):
+    """Odmítnutá událost se nezapíše a důvod dostane panel jako chybu,
+    dokud je dialog otevřený."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    k = Koordinator()
+    k.potiz = "Názvu nerozumím."
+    e = _entita(kalendar, k)
+    od = datetime(2026, 10, 20, 8, 0)
+    with pytest.raises(HomeAssistantError, match="nerozumím"):
+        asyncio.run(e.async_create_event(
+            dtstart=od, dtend=od + timedelta(hours=1), summary="Dovolená"))
+    assert k.zapsane == []
+
+
+def test_stara_nepochopena_udalost_se_jmenuje_po_svem(kalendar):
+    """Jinak by v kalendáři stálo jen „nerozumim" a nedalo by se
+    poznat, kterou smazat."""
+    k = Koordinator([{"uid": "a", "druh": "nerozumim", "mistnost": None,
+                      "nazev_rucne": "Dovolená",
+                      "od": datetime(2026, 10, 20, 8, 0),
+                      "do": datetime(2026, 10, 20, 15, 0), "rrule": None}])
+    v = asyncio.run(_entita(kalendar, k).async_get_events(
+        None, datetime(2026, 10, 1), datetime(2026, 12, 1)))
+    assert v[0].summary == "nerozumím: Dovolená"
 
 
 # ------------------------------------------------------- kalendář scény
@@ -163,4 +218,4 @@ def test_zalozeni_a_mazani_konci_obnovou_z_koordinatoru(kalendar):
     asyncio.run(e.async_create_event(dtstart=od, dtend=od + timedelta(hours=1),
                                      summary="Ložnice: je tu někdo"))
     asyncio.run(e.async_delete_event("a"))
-    assert len(k.zapsane) == 1 and k.smazane == ["a"]
+    assert len(k.zapsane) == 1 and k.smazane == [("a", None, None)]

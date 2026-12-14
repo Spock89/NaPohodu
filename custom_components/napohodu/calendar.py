@@ -22,6 +22,7 @@ from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.components.calendar.const import CalendarEntityFeature
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import (
     AddConfigEntryEntitiesCallback)
@@ -71,6 +72,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: NaPohoduEntry,
     pridat([KalendarVybraneSceny(k, entry)])
 
 
+def _udalosti(z: dict[str, Any], od: datetime, do: datetime,
+              nazev: str) -> list[CalendarEvent]:
+    """Výskyty jednoho záznamu jako události kalendáře.
+
+    Výskyt z opakování si nese pravidlo a svůj začátek v řadě. Podle
+    toho panel pozná, že jde o řadu, a při mazání se zeptá, jestli
+    jen tenhle výskyt, nebo i všechny další — bez toho by se zeptal
+    jen „smazat?" a zmizela by celá řada.
+    """
+    return [CalendarEvent(
+        start=a, end=b, uid=z["uid"], summary=nazev,
+        description=z.get("popis") or "",
+        rrule=z.get("rrule") if puvod is not None else None,
+        recurrence_id=puvod.isoformat() if puvod is not None else None)
+        for a, b, puvod in pz.rozbal_s_puvodem(z, od, do, rrulestr)]
+
+
+async def _zaloz(k: NaPohoduCoordinator, zaznam: dict[str, Any]) -> None:
+    """Zapíše záznam, nebo dialogu v panelu řekne, proč to nejde."""
+    potiz = k.plan_over(zaznam)
+    if potiz:
+        raise HomeAssistantError(potiz)
+    await k.plan_zapis(zaznam)
+
+
 class KalendarPlanu(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
     """Plán obsazenosti jako kalendář."""
 
@@ -111,34 +137,36 @@ class KalendarPlanu(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
         for z in self.coordinator.plan_zaznamy():
             if z.get("druh") == "scena":
                 continue      # scéna má vlastní kalendář, tady by jen dublovala
-            for a, b in pz.rozbal(z, od, do, rrulestr):
-                out.append(CalendarEvent(
-                    start=a, end=b, uid=z["uid"],
-                    summary=pz.nazev(z["druh"],
-                                     z.get("mistnost") or z.get("skupina"),
-                                     z.get("cil")),
-                    description=z.get("popis") or ""))
+            # Stará nepochopená událost se jmenuje tak, jak ji člověk
+            # napsal — jinak by nepoznal, kterou má smazat. Nová už
+            # nevznikne, odmítne se při zadání.
+            nazev = (f"nerozumím: {z.get('nazev_rucne') or '?'}"
+                     if z.get("druh") == "nerozumim"
+                     else pz.nazev(z["druh"],
+                                   z.get("mistnost") or z.get("skupina"),
+                                   z.get("cil")))
+            out += _udalosti(z, od, do, nazev)
         return sorted(out, key=lambda u: u.start)
 
     async def async_create_event(self, **kw: Any) -> None:
         """Událost z panelu Kalendář.
 
         Panel posílá i pravidlo opakování, takže odtud jde založit
-        i opakovanou událost. Význam se čte z názvu, protože nic
-        jiného panel nenabízí — co nerozumíme, zůstane uložené
-        a v kartě se objeví jako nepochopená položka.
+        i opakovaná událost. Význam se čte z názvu, protože nic
+        jiného panel nenabízí. Čemu nerozumíme, to se nezaloží
+        a dialog řekne, jak to napsat — uložit to a ozvat se den
+        před událostí by bylo pozdě.
         """
-        zacatek = kw.get("dtstart") or kw.get("start")
-        konec = kw.get("dtend") or kw.get("end")
         druh, mistnost, skupina, cil = self.coordinator.plan_z_nazvu(
             kw.get("summary") or "")
-        await self.coordinator.plan_zapis({
+        await _zaloz(self.coordinator, {
             "uid": uuid.uuid4().hex,
             "druh": druh, "mistnost": mistnost, "cil": cil,
             "skupina": skupina,
             "clenove": (self.coordinator.plan_skupiny().get(skupina, [])
                         if skupina else None),
-            "od": zacatek, "do": konec,
+            "od": kw.get("dtstart") or kw.get("start"),
+            "do": kw.get("dtend") or kw.get("end"),
             "rrule": kw.get("rrule"),
             "popis": kw.get("description") or "",
             "nazev_rucne": kw.get("summary") or "",
@@ -147,13 +175,9 @@ class KalendarPlanu(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
     async def async_delete_event(self, uid: str,
                                  recurrence_id: str | None = None,
                                  recurrence_range: str | None = None) -> None:
-        """Maže se celá řada.
-
-        Vyndat z opakování jediný výskyt by znamenalo vést seznam
-        výjimek a to je na plán obsazenosti zbytečná složitost —
-        jednodušší je řadu smazat a založit znovu.
-        """
-        await self.coordinator.plan_smaz(uid)
+        """Smaže, co panel řekl: výskyt, řadu od něj dál, nebo vše."""
+        await self.coordinator.plan_smaz(uid, recurrence_id,
+                                         recurrence_range)
 
 
 class KalendarSceny(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
@@ -218,10 +242,7 @@ class KalendarSceny(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
         nazev = self._definice().get("nazev") or "scéna"
         out = []
         for z in self._moje():
-            for a, b in pz.rozbal(z, od, do, rrulestr):
-                out.append(CalendarEvent(
-                    start=a, end=b, uid=z["uid"], summary=nazev,
-                    description=z.get("popis") or ""))
+            out += _udalosti(z, od, do, nazev)
         return sorted(out, key=lambda u: u.start)
 
     async def async_create_event(self, **kw: Any) -> None:
@@ -238,7 +259,7 @@ class KalendarSceny(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
             zacatek = dt_util.start_of_local_day(zacatek)
             konec = dt_util.start_of_local_day(konec)
         d = self._definice()
-        await self.coordinator.plan_zapis({
+        await _zaloz(self.coordinator, {
             "uid": uuid.uuid4().hex,
             "druh": "scena",
             "scena": self._komu(),
@@ -259,7 +280,8 @@ class KalendarSceny(CoordinatorEntity[NaPohoduCoordinator], CalendarEntity):
     async def async_delete_event(self, uid: str,
                                  recurrence_id: str | None = None,
                                  recurrence_range: str | None = None) -> None:
-        await self.coordinator.plan_smaz(uid)
+        await self.coordinator.plan_smaz(uid, recurrence_id,
+                                         recurrence_range)
 
 
 class KalendarVybraneSceny(KalendarSceny):

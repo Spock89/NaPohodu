@@ -1077,6 +1077,7 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # na konci zmizí — jinak by hláška přežila i to, že ji člověk
         # spravil.
         self.opravy.zacni()
+        await self._indikatory_uklid()
 
         # ---------- společné venku ----------
         # Po restartu čidlo chvíli nehlásí. Vymyslet si teplotu znamená
@@ -2949,46 +2950,116 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def plan_z_nazvu(self, nazev: str) -> tuple[Any, ...]:
         """Co znamená událost založená ručně v panelu Kalendář.
 
-        Panel nic jiného než název nenabízí, takže se tady čte zpátky
-        to, co píšeme my. Čemu nerozumíme, zůstane uložené a objeví se
-        v kartě — tiše to zahodit by bylo horší.
-
-        Vrací druh, místnost, skupinu a cíl. Jméno před dvojtečkou se
-        porovná se skupinami: co není skupina, je místnost.
+        Vrací druh, místnost, skupinu a cíl; čte to `planovac.z_nazvu`.
         """
-        text = (nazev or "").strip()
-        kdo = None
-        if ":" in text:
-            pred, _, za = text.partition(":")
-            if pred.strip().lower() != "napohodu":
-                kdo = pred.strip()
-            text = za.strip()
-        skupina = kdo if kdo in self._skupiny() else None
-        mistnost = None if skupina else kdo
-        text = text.lower()
-        if text.startswith("cíl"):
-            cislo = text.replace("°c", "").replace(",", ".")
-            cislo = "".join(z for z in cislo if z.isdigit() or z == ".")
-            try:
-                return ("cil", mistnost, skupina, float(cislo))
-            except ValueError:
-                return ("nerozumim", mistnost, skupina, None)
-        # Od nejdelšího popisu: „nikdo tu nebude, zavřená okna" začíná
-        # textem „nikdo tu nebude", takže od kratšího by se složený
-        # povel poznal jen jako jeho první polovina.
-        for druh, popis in pz.PODLE_DELKY:
-            if text.startswith(popis):
-                return (druh, mistnost, skupina, None)
-        return ("nerozumim", mistnost, skupina, None)
+        return pz.z_nazvu(
+            nazev, [p.title for p in self._podentity(PODENTITA_MISTNOST)],
+            self._skupiny())
+
+    @staticmethod
+    def _mistni(kdy: Any) -> datetime:
+        """Čas v místním pásmu, ať přišel jakkoli.
+
+        Opakování se počítá po hodinách na zdi, ne po okamžicích:
+        „každý všední den v osm" má být v osm v zimě i v létě. To umí
+        jen pásmo se jménem. Čas v UTC (z pole na dashboardu) nebo
+        s pevným posunem (přečtený z disku) by se po změně času
+        posunul o hodinu. Datum bez času je celodenní událost
+        z panelu a znamená místní půlnoc.
+        """
+        if not isinstance(kdy, datetime):
+            return dt_util.start_of_local_day(kdy)
+        return dt_util.as_local(kdy)
+
+    def plan_over(self, zaznam: dict[str, Any]) -> str | None:
+        """Připraví záznam k zápisu a řekne, co mu brání.
+
+        Jedno místo pro všechny cesty, kudy se dá událost zadat —
+        panel Kalendář, kalendář scény i formulář na dashboardu.
+        Časy převede na místní, pravidlo opakování opraví a odmítne
+        všechno, co by se založilo a nikdy nic neudělalo.
+        """
+        zaznam["od"] = self._mistni(zaznam["od"])
+        zaznam["do"] = self._mistni(zaznam["do"])
+        potiz = pz.zkontroluj(zaznam["od"], zaznam["do"])
+        if potiz:
+            return potiz
+        try:
+            zaznam["rrule"] = pz.oprav_pravidlo(
+                zaznam.get("rrule"), zaznam["od"], rrulestr)
+        except ValueError as e:
+            return str(e)
+        potiz = pz.pri_zadani(
+            zaznam, self._skupiny(),
+            [p.title for p in self._podentity(PODENTITA_MISTNOST)])
+        if potiz:
+            return potiz
+        if not pz.budouci(zaznam, dt_util.now(), rrulestr):
+            if zaznam.get("rrule"):
+                return ("ani jeden výskyt už nepřijde, opakování "
+                        "skončilo v minulosti")
+            return "konec už byl, událost by nikdy neplatila"
+        if any(pz.stejne(z, zaznam) for z in self._vlastni_plan):
+            return "tahle událost už v plánu je"
+        return None
+
+    def plan_kdy(self, zaznam: dict[str, Any]) -> str:
+        """Kdy to opravdu nastane, řečeno pro člověka.
+
+        U opakování první a poslední výskyt, ne zadaný začátek:
+        „víkend" zadaný ve středu začne až v sobotu a „osmkrát" je
+        u víkendu osm dní, ne osm týdnů. Z pravidla to není vidět.
+        """
+        vyskyty = pz.budouci(zaznam, dt_util.now(), rrulestr)
+        if not vyskyty:
+            return ""
+
+        def den(x: datetime) -> str:
+            return f"{dny.DNY_TYDNE[x.weekday()]} {x:%-d.%-m. %H:%M}"
+
+        prvni = vyskyty[0]
+        if not zaznam.get("rrule"):
+            return f"{den(prvni[0])} – {den(prvni[1])}"
+        konec = (f"naposledy {den(vyskyty[-1][0])}"
+                 if pz.ma_konec(zaznam) else "bez konce")
+        return (f"poprvé {den(prvni[0])} – {prvni[1]:%H:%M}, {konec}")
 
     async def plan_zapis(self, zaznam: dict[str, Any]) -> None:
+        zaznam["od"] = self._mistni(zaznam["od"])
+        zaznam["do"] = self._mistni(zaznam["do"])
         self._vlastni_plan.append(zaznam)
         await self._uloz_plan()
         await self.async_request_refresh()
 
-    async def plan_smaz(self, uid: str) -> None:
-        self._vlastni_plan = [z for z in self._vlastni_plan
-                              if z.get("uid") != uid]
+    async def plan_smaz(self, uid: str, vyskyt: str | None = None,
+                        rozsah: str | None = None) -> None:
+        """Smaže událost, jeden výskyt z řady, nebo řadu od něj dál.
+
+        `vyskyt` je začátek výskytu, jak ho kalendář k události
+        vydal. Bez něj jde pryč celý záznam. Řada, ze které nezbylo
+        nic, se smaže taky — prázdný záznam by v plánu strašil
+        a nebylo by ho odkud smazat.
+        """
+        zaznam = next((z for z in self._vlastni_plan
+                       if z.get("uid") == uid), None)
+        if zaznam is None:
+            return
+        kdy = pz.cas(vyskyt) if vyskyt else None
+        if kdy is not None and zaznam.get("rrule"):
+            if rozsah == "THISANDFUTURE":
+                zaznam["konec_rady"] = kdy.isoformat()
+            else:
+                zaznam["vyjimky"] = sorted(
+                    {*(zaznam.get("vyjimky") or []), kdy.isoformat()})
+            zbylo = pz.rozbal(
+                zaznam, zaznam["od"] - timedelta(days=1),
+                zaznam["od"] + timedelta(days=pz.VYHLED_KONECNE_DNU),
+                rrulestr) if pz.ma_konec(zaznam) else True
+        else:
+            zbylo = False
+        if not zbylo:
+            self._vlastni_plan = [z for z in self._vlastni_plan
+                                  if z.get("uid") != uid]
         await self._uloz_plan()
         await self.async_request_refresh()
 
@@ -3005,7 +3076,11 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             od = dt_util.parse_datetime(str(z.get("od")))
             do = dt_util.parse_datetime(str(z.get("do")))
             if od and do:
-                self._vlastni_plan.append({**z, "od": od, "do": do})
+                # Z disku se čas vrátí s pevným posunem a celodenní
+                # událost ze starší verze jako holé datum; obojí se
+                # tady srovná na místní pásmo.
+                self._vlastni_plan.append(
+                    {**z, "od": self._mistni(od), "do": self._mistni(do)})
 
     def nabidka_planu(self) -> list[pz.Volba]:
         """Co jde naplánovat z dashboardu.
@@ -3052,11 +3127,15 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Prázdné časy odmítla kontrola výš; z jejího návratu se to
         # ale nedá vyčíst, tak ať je to řečeno.
         assert od is not None and do is not None
+        # Pole na dashboardu drží čas v UTC. Den, hodina i den v týdnu
+        # se ale mají brát tak, jak je člověk naklikal.
+        od, do = self._mistni(od), self._mistni(do)
         # Hodnoty šoupátek se čtou přes hodnota(), stejně jako
         # všechno ostatní — jinak by platil jen formulář.
         kolikrat = self.hodnota(self.entry.entry_id, CONF_PLAN_KOLIKRAT, 8.0)
         cil = self.hodnota(self.entry.entry_id, CONF_PLAN_CIL, 21.0)
         pravidlo = pz.pravidlo(self.plan_opakovani, int(kolikrat or 0))
+        poznamka = ""
         if volba.druh == "scena":
             # Scéna se zakládá tak, jak ji zná zaškrtávací mřížka
             # i vlastní kalendář: s opisem a oknem dne. Jinak by den
@@ -3064,43 +3143,45 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             scena = volba.scena or ""
             d = self.sceny().get(scena) or {}
             zaznam = dny.novy_zaznam(scena, d, od.date())
-            zaznam.update({
-                "rrule": pravidlo,
-                "parita": pz.parita(self.plan_opakovani),
-                "kolikrat": int(kolikrat or 0),
-            })
-            await self.plan_zapis(zaznam)
-            kolik = (f", opakovaně: {self.plan_opakovani}"
-                     + (f", {int(kolikrat)}×" if kolikrat else "")
-                     if pravidlo else "")
-            self.plan_vysledek = (
-                f"scéna {d.get('nazev')}: {od:%-d.%-m.}"
-                f" {'–'.join(d.get('okno') or [])}{kolik}")
-            return self.plan_vysledek
-
-        await self.plan_zapis({
-            "uid": uuid.uuid4().hex,
-            "druh": volba.druh,
-            "mistnost": volba.mistnost,
-            # Skupina se drží jménem, aby platila i pro místnost, která
-            # se do ní přidá později. Opis členů je záloha pro případ,
-            # že skupinu smažeš — plán pak nespadne.
-            "skupina": volba.skupina,
-            "clenove": (self._skupiny().get(volba.skupina, [])
-                        if volba.skupina else None),
-            "cil": round(float(cil), 1) if volba.druh == "cil" else None,
-            "od": od, "do": do, "rrule": pravidlo, "popis": "",
+            co = f"scéna {d.get('nazev')}"
+            if do.date() != od.date():
+                # Scéna má vlastní okno dne a zakládá se na den z pole
+                # Od. Mlčet o tom, že se Do nepoužilo, by vypadalo,
+                # jako že platí celý zadaný rozsah.
+                poznamka = (" — jen den z pole Od; víc dní naklikej "
+                            "v mřížce nebo zvol opakování")
+        else:
+            zaznam = {
+                "uid": uuid.uuid4().hex,
+                "druh": volba.druh,
+                "mistnost": volba.mistnost,
+                # Skupina se drží jménem, aby platila i pro místnost,
+                # která se do ní přidá později. Opis členů je záloha
+                # pro případ, že skupinu smažeš — plán pak nespadne.
+                "skupina": volba.skupina,
+                "clenove": (self._skupiny().get(volba.skupina, [])
+                            if volba.skupina else None),
+                "cil": round(float(cil), 1) if volba.druh == "cil" else None,
+                "od": od, "do": do, "popis": "",
+            }
+            co = pz.nazev(volba.druh, volba.mistnost or volba.skupina, cil)
+        zaznam.update({
+            "rrule": pravidlo,
             # Lichý a sudý týden se v pravidle vyjádřit nedá, drží se
             # zvlášť a uplatní se při rozbalování.
             "parita": pz.parita(self.plan_opakovani),
             "kolikrat": int(kolikrat or 0),
         })
+        potiz = self.plan_over(zaznam)
+        if potiz:
+            self.plan_vysledek = f"nezaloženo: {potiz}"
+            return self.plan_vysledek
+        await self.plan_zapis(zaznam)
         kolik = (f", opakovaně: {self.plan_opakovani}"
                  + (f", {int(kolikrat)}×" if kolikrat else "")
                  if pravidlo else "")
         self.plan_vysledek = (
-            f"{pz.nazev(volba.druh, volba.mistnost or volba.skupina, cil)}: "
-            f"{od:%-d.%-m. %H:%M} – {do:%-d.%-m. %H:%M}{kolik}")
+            f"{co}: {self.plan_kdy(zaznam)}{kolik}{poznamka}")
         _LOGGER.info("NaPohodu: %s", self.plan_vysledek)
         return self.plan_vysledek
 
@@ -3694,6 +3775,23 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return ((self._rgb(st) if sviti else None) or ind.TEPLA,
                 int(hlaseny) if hlaseny is not None else 128)
 
+    async def _indikatory_uklid(self) -> None:
+        """Vrátí pásky, kterým výstraha zůstala viset.
+
+        Pásek odebraný z nastavení, vyměněný za jiný nebo patřící
+        smazané místnosti už žádný krok nedostane — a svítil by
+        červeně, dokud by ho někdo nezhasl ručně.
+        """
+        plati = {p.subentry_id: p.data.get(CONF_INDIKATOR)
+                 for p in self._podentity(PODENTITA_MISTNOST)}
+        for pid, s in list(self._indikatory.items()):
+            if not s.aktivni or not s.svetlo or plati.get(pid) == s.svetlo:
+                continue
+            await self._indikator_vrat(
+                s.svetlo, s.al, s, ind.konec(s, "pásek odebrán z nastavení"))
+            self._indikatory.pop(pid, None)
+            self._indikator_svetla.pop(pid, None)
+
     async def _indikator_krok(self, p: ConfigSubentry, d: dict[str, Any],
                               m: VysledekMistnosti, co2: float,
                               nast: core.Nastaveni, cas_s: float) -> None:
@@ -3726,6 +3824,8 @@ class NaPohoduCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         bylo = s.aktivni
         povel = ind.krok(s, co2, prahy, bool(m.klid), cas_s,
                          zaklad_rgb, zaklad_jas, sviti)
+        if s.aktivni and not bylo:
+            s.svetlo, s.al = svetlo, al
         if s.aktivni and not bylo and sviti:
             # Jak pásek vypadal před výstrahou, ať se do toho dá vrátit.
             s.puvodni_rgb = list(self._rgb(st) or ind.TEPLA)

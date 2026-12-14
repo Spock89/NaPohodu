@@ -83,6 +83,10 @@ class Stav:
     puvodni_rgb: list[int] | None = None
     puvodni_jas: int | None = None
     puvodni_kelvin: int | None = None
+    # Který pásek a které Adaptive Lighting výstraha drží. Když ho
+    # člověk z nastavení odebere nebo vymění, je podle čeho ho vrátit.
+    svetlo: str | None = None
+    al: str | None = None
     # naposled odeslaná barva a jas, ať se neposílá pořád totéž
     posledni: list[int] | None = field(default=None)
 
@@ -140,7 +144,7 @@ def barva(s: Stav, co2: float, p: Prahy, zaklad_rgb: tuple[int, ...],
             int(round(vrchol_jas + (zaklad_jas - vrchol_jas) * t)))
 
 
-def _konec(s: Stav, duvod: str) -> Povel:
+def konec(s: Stav, duvod: str) -> Povel:
     zhasnout = s.rozsvitili_jsme and not s.cizi_zapnuti
     return Povel(konec=True, zhasnout=zhasnout, duvod=duvod)
 
@@ -156,7 +160,7 @@ def krok(s: Stav, co2: float, p: Prahy, spanek: bool, cas_s: float,
     if spanek:
         # Ve spánku pásek nesvítí. Rozdělaná výstraha končí hned
         # a bez zelené, nikdo se na ni nedívá.
-        return _konec(s, "spánek") if s.aktivni else Povel()
+        return konec(s, "spánek") if s.aktivni else Povel()
 
     if not s.aktivni:
         if co2 < p.start:
@@ -170,7 +174,7 @@ def krok(s: Stav, co2: float, p: Prahy, spanek: bool, cas_s: float,
         s.posledni = None
 
     if s.dobiha:
-        return _konec(s, "vyvětráno")
+        return konec(s, "vyvětráno")
     if co2 < p.konec:
         s.dobiha = True
         return Povel(rgb=ZELENA, jas=zaklad_jas, duvod="vyvětráno")
@@ -180,7 +184,7 @@ def krok(s: Stav, co2: float, p: Prahy, spanek: bool, cas_s: float,
     elif s.pod_startem_od is None:
         s.pod_startem_od = cas_s
     elif cas_s - s.pod_startem_od >= NEDOTAZENO_S:
-        return _konec(s, "vyvětrání se nedotáhlo")
+        return konec(s, "vyvětrání se nedotáhlo")
 
     s.vrchol = max(s.vrchol, co2)
     rgb, jas = barva(s, co2, p, zaklad_rgb, zaklad_jas)

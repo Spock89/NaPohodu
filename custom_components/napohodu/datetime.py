@@ -23,7 +23,7 @@ from .typy import NaPohoduEntry
 
 from .const import DOMAIN
 
-# Výchozí návrh: dnešek od teď do půlnoci. Nejčastější případ je
+# Výchozí návrh: od teď na šest hodin. Nejčastější případ je
 # „dneska to bude jinak", takže ať se nemusí klikat zbytečně.
 OD_ZA_MIN = 0
 DO_ZA_H = 6
@@ -64,6 +64,10 @@ class CasPlanu(CoordinatorEntity[NaPohoduCoordinator], RestoreEntity, DateTimeEn
         posledni = await self.async_get_last_state()
         if posledni is not None:
             self._hodnota = dt_util.parse_datetime(posledni.state)
+        # Čas, který už byl, se nenabízí: formulář by po týdnu ukazoval
+        # staré datum a stačilo by zmáčknout tlačítko.
+        if self._hodnota is not None and self._hodnota < dt_util.utcnow():
+            self._hodnota = None
         if self._hodnota is None:
             self._hodnota = dt_util.utcnow() + timedelta(
                 hours=self._za_hodin)

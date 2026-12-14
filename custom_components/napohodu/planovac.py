@@ -19,7 +19,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+import re
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 
@@ -102,6 +103,71 @@ def zkontroluj(od: datetime | None,
     if do <= od:
         return "konec musí být po začátku"
     return None
+
+
+def oprav_pravidlo(text: str | None, zacatek: datetime,
+                   rrulestr: Callable[..., Any] | None) -> str | None:
+    """Pravidlo opakování, které půjde rozbalit, nebo ValueError.
+
+    Rozbalení pravidlo, kterému nerozumí, tiše zahodí a z opakované
+    události zbyde jednorázová — to se pozná až podle toho, že se
+    příští týden nic nestalo. Proto se čte už při zadání.
+
+    Jediná oprava je konec řady: „opakovat do data" přijde jako datum
+    nebo místní čas, kdežto knihovna ho u začátku s pásmem chce v UTC.
+    Datum znamená „včetně toho dne", tedy do jeho konce.
+    """
+    if not text or rrulestr is None:
+        return text or None
+
+    def do_utc(m: re.Match[str]) -> str:
+        if m.group(3) or zacatek.tzinfo is None:
+            return m.group(0)
+        den = datetime.strptime(m.group(1), "%Y%m%d")
+        cas = (datetime.strptime(m.group(2), "T%H%M%S").time()
+               if m.group(2) else time(23, 59, 59))
+        mistni = datetime.combine(den.date(), cas, tzinfo=zacatek.tzinfo)
+        return "UNTIL=" + mistni.astimezone(timezone.utc).strftime(
+            "%Y%m%dT%H%M%SZ")
+
+    opravene = re.sub(r"UNTIL=(\d{8})(T\d{6})?(Z)?", do_utc, text)
+    try:
+        rrulestr(opravene, dtstart=zacatek)
+    except Exception as e:
+        raise ValueError(f"pravidlu opakování nerozumím ({e})") from e
+    return opravene
+
+
+# Jak daleko dopředu se hledá, jestli událost vůbec někdy nastane.
+VYHLED_DNU = 730
+# Řada s koncem se rozbalí celá, ať jde říct, kdy skončí.
+VYHLED_KONECNE_DNU = 365 * 20
+
+
+def ma_konec(zaznam: dict[str, Any]) -> bool:
+    """Skončí ta řada sama?"""
+    text = zaznam.get("rrule") or ""
+    return bool("COUNT=" in text or "UNTIL=" in text
+                or zaznam.get("konec_rady")
+                or (zaznam.get("parita") is not None
+                    and zaznam.get("kolikrat")))
+
+
+def budouci(zaznam: dict[str, Any], ted: datetime,
+            rrulestr: Callable[..., Any] | None) -> Vyskyty:
+    """Výskyty, které ještě běží nebo teprve přijdou."""
+    dnu = VYHLED_KONECNE_DNU if ma_konec(zaznam) else VYHLED_DNU
+    return rozbal(zaznam, ted, ted + timedelta(days=dnu), rrulestr)
+
+
+STEJNE = ("druh", "mistnost", "skupina", "scena", "cil", "od", "do",
+          "rrule", "parita")
+
+
+def stejne(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Říkají dva záznamy totéž? Druhý stisk tlačítka nemá založit
+    druhou událost, která se pak musí mazat zvlášť."""
+    return all(a.get(k) == b.get(k) for k in STEJNE)
 
 
 # ---------------------------------------------------------------- plán
@@ -279,6 +345,98 @@ PODLE_DELKY = sorted(((k, v) for k, v in DRUHY.items() if k != "scena"),
                      key=lambda x: -len(x[1]))
 
 
+# Povely, které platí celému bytu. Všechno ostatní potřebuje místnost
+# nebo skupinu.
+BYTOVE = ("nikdo", "vic")
+# Co člověk nejspíš myslel, když bytový povel napsal k místnosti.
+MISTO_BYTOVEHO = {"nikdo": "prazdno", "vic": "obsazeno"}
+
+NAPOVEDA = ("Názvu nerozumím. Pro celý byt napiš „prázdno“ nebo "
+            "„příchod“, pro místnost třeba „Ložnice: nikdo tu nebude“, "
+            "„Ložnice: zavřená okna“ nebo „Ložnice: cíl 21,5“.")
+
+
+def z_nazvu(nazev: str, mistnosti: Iterable[str],
+            skupiny: Iterable[str]) -> tuple[Any, ...]:
+    """Co znamená událost založená ručně v panelu Kalendář.
+
+    Panel nic jiného než název nenabízí, takže se tady čte zpátky
+    to, co píšeme my. Vrací druh, místnost, skupinu a cíl.
+
+    Jméno před dvojtečkou se hledá bez ohledu na velikost písmen
+    a vrací se tak, jak je v nastavení: „obývák: zavřená okna" je
+    Obývák, ne neznámá místnost. Co není skupina ani místnost, vrátí
+    se, jak bylo napsáno, a ozve se kontrola při zadání.
+    """
+    text = (nazev or "").strip()
+    kdo = None
+    if ":" in text:
+        pred, _, za = text.partition(":")
+        if pred.strip().lower() != "napohodu":
+            kdo = pred.strip()
+        text = za.strip()
+    skupina = mistnost = None
+    if kdo:
+        podle = {x.lower(): x for x in skupiny}
+        skupina = podle.get(kdo.lower())
+        if skupina is None:
+            mistnost = {x.lower(): x for x in mistnosti}.get(
+                kdo.lower(), kdo)
+    text = text.lower()
+    if text.startswith("cíl"):
+        cislo = text.replace("°c", "").replace(",", ".")
+        cislo = "".join(z for z in cislo if z.isdigit() or z == ".")
+        try:
+            return ("cil", mistnost, skupina, float(cislo))
+        except ValueError:
+            return ("cil", mistnost, skupina, None)
+    # Od nejdelšího popisu: „nikdo tu nebude, zavřená okna" začíná
+    # textem „nikdo tu nebude", takže od kratšího by se složený
+    # povel poznal jen jako jeho první polovina.
+    for druh, popis in PODLE_DELKY:
+        if text.startswith(popis):
+            return (druh, mistnost, skupina, None)
+    return ("nerozumim", mistnost, skupina, None)
+
+
+def pri_zadani(zaznam: dict[str, Any], skupiny: dict[str, Any],
+               mistnosti: Iterable[str],
+               mez: tuple[float, float] = (10.0, 30.0)) -> str | None:
+    """Proč záznam nejde založit. Nic znamená, že je v pořádku.
+
+    Všechno, co by se založilo a pak tiše nic nedělalo, se odmítne
+    hned a s radou, jak to napsat — v okamžiku, kdy má člověk dialog
+    ještě otevřený. Dozvědět se to den před událostí je pozdě.
+    """
+    druh = zaznam.get("druh") or ""
+    if druh == "scena":
+        return None
+    if druh == "nerozumim":
+        return NAPOVEDA
+    jmena = sorted(mistnosti)
+    mistnost = zaznam.get("mistnost")
+    if mistnost and mistnost not in jmena:
+        znam = ", ".join(jmena + sorted(skupiny)) or "žádnou"
+        return f"Místnost ani skupinu „{mistnost}“ neznám. Znám: {znam}."
+    kdo = mistnost or zaznam.get("skupina")
+    if druh in BYTOVE and kdo:
+        return (f"„{DRUHY[druh]}“ platí pro celý byt a píše se bez "
+                f"místnosti. Pro {kdo} napiš "
+                f"„{kdo}: {DRUHY[MISTO_BYTOVEHO[druh]]}“.")
+    if druh not in BYTOVE and not kdo:
+        return (f"U „{DRUHY.get(druh, druh)}“ chybí místnost, napiš "
+                f"třeba „Ložnice: {DRUHY.get(druh, druh)}“. Pro celý "
+                f"byt je „prázdno“ nebo „příchod“.")
+    if druh == "cil":
+        cil = zaznam.get("cil")
+        if cil is None:
+            return f"Chybí teplota, napiš třeba „{kdo}: cíl 21,5“."
+        if not mez[0] <= float(cil) <= mez[1]:
+            return (f"Teplota {cil} °C je mimo rozsah "
+                    f"{mez[0]:.0f}–{mez[1]:.0f} °C.")
+    return None
+
+
 def rozbal(zaznam: dict[str, Any], od: datetime, do: datetime,
            rrulestr: Callable[..., Any] | None = None) -> Vyskyty:
     """Výskyty jedné události v zadaném okně.
@@ -288,36 +446,59 @@ def rozbal(zaznam: dict[str, Any], od: datetime, do: datetime,
     dateutil, když je po ruce; bez něj zbyde aspoň první výskyt, takže
     se plán nerozpadne, jen přestane opakovat.
     """
+    return [(a, b) for a, b, _ in rozbal_s_puvodem(zaznam, od, do, rrulestr)]
+
+
+def cas(text: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(text))
+    except ValueError:
+        return None
+
+
+def rozbal_s_puvodem(zaznam: dict[str, Any], od: datetime, do: datetime,
+                     rrulestr: Callable[..., Any] | None = None
+                     ) -> list[tuple[Any, ...]]:
+    """Výskyty v okně a ke každému začátek opakování, ze kterého je.
+
+    Původ je začátek výskytu tak, jak ho dalo pravidlo — u celodenní
+    scény tedy půlnoc, i když výskyt sám je až okno dne. Podle něj se
+    dá jeden výskyt z řady vyndat nebo řada od něj ukončit. Jednorázová
+    událost původ nemá.
+    """
     zacatek = zaznam["od"]
     konec = zaznam["do"]
     delka = konec - zacatek
     pravidlo_text = zaznam.get("rrule")
-    if not pravidlo_text:
-        vyskyty = [(zacatek, konec)]
-        return [x for x in _po_dnech(vyskyty, zaznam)
-                if x[1] > od and x[0] < do]
-    if rrulestr is None:
-        vyskyty = [(zacatek, konec)]
-        return [x for x in _po_dnech(vyskyty, zaznam)
-                if x[1] > od and x[0] < do]
-    try:
-        rada = rrulestr(pravidlo_text, dtstart=zacatek)
-    except Exception:          # pragma: no cover - cizí knihovna
-        vyskyty = [(zacatek, konec)]
-        return [x for x in _po_dnech(vyskyty, zaznam)
-                if x[1] > od and x[0] < do]
+    rada = None
+    if pravidlo_text and rrulestr is not None:
+        try:
+            rada = rrulestr(pravidlo_text, dtstart=zacatek)
+        except Exception:      # pragma: no cover - cizí knihovna
+            rada = None
+    if rada is None:
+        return [(a, b, None) for a, b in _po_dnech([(zacatek, konec)], zaznam)
+                if b > od and a < do]
     par = zaznam.get("parita")
     if par is not None:
-        vyskyty = [(x, x + delka)
-                   for x in _lichy_nebo_sudy(rada, int(par), do,
-                                             int(zaznam.get("kolikrat") or 0))]
+        zacatky = _lichy_nebo_sudy(rada, int(par), do,
+                                   int(zaznam.get("kolikrat") or 0))
     else:
         # Okno se posune o délku události, aby se do něj dostal i výskyt,
         # který začal dřív a ještě běží.
-        vyskyty = [(x, x + delka)
-                   for x in rada.between(od - delka, do, inc=True)]
-    return [x for x in _po_dnech(vyskyty, zaznam)
-            if x[1] > od and x[0] < do]
+        zacatky = rada.between(od - delka, do, inc=True)
+    # Vyndané výskyty a ukončení řady. Drží se zvlášť, ne v pravidle:
+    # pravidlo je text, který zadal člověk nebo panel, a přepisovat ho
+    # by znamenalo umět celý iCalendar.
+    vynechat = {cas(x) for x in (zaznam.get("vyjimky") or [])}
+    strop = cas(zaznam["konec_rady"]) if zaznam.get("konec_rady") else None
+    out = []
+    for x in zacatky:
+        if x in vynechat or (strop is not None and x >= strop):
+            continue
+        out += [(a, b, x) for a, b in _po_dnech([(x, x + delka)], zaznam)
+                if b > od and a < do]
+    return out
 
 
 def _po_dnech(vyskyty: Vyskyty, zaznam: dict[str, Any]) -> Vyskyty:

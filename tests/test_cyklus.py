@@ -1611,3 +1611,195 @@ def test_indikator_vystraha_prezije_restart(ha):
     # pokračuje cestou dolů, ne od nuly
     zapnuti = [d for o, j, d in _pasek(hass2) if j == "turn_on"]
     assert zapnuti and zapnuti[0]["rgb_color"][1] > 0
+
+
+# ------------------------------------------- zadávání událostí do plánu
+
+def _s_planem(ha):
+    from napohodu import const as c
+
+    k, hass = _koordinator(ha, c, podentity=_dve_sceny(c))
+    asyncio.run(k.async_nacti())
+    asyncio.run(k._async_update_data())
+    return k
+
+
+def test_celodenni_udalost_z_panelu_neshodi_cyklus(ha):
+    """Panel pošle u celodenní události datum bez času. Uložené tak,
+    jak přišlo, se nedalo porovnat s časem a cyklus padal každou
+    minutu pro celý byt — i po restartu, protože na disku zůstalo."""
+    import datetime as dt
+
+    from homeassistant.util import dt as dt_util
+
+    k = _s_planem(ha)
+    zitra = dt_util.now().date() + dt.timedelta(days=1)
+    zaznam = {"uid": "x", "druh": "nikdo", "mistnost": None,
+              "skupina": None, "cil": None, "rrule": None,
+              "od": zitra, "do": zitra + dt.timedelta(days=1)}
+    assert k.plan_over(zaznam) is None
+    asyncio.run(k.plan_zapis(zaznam))
+    assert isinstance(k.plan_zaznamy()[0]["od"], dt.datetime)
+    asyncio.run(k._async_update_data())
+
+
+def test_stary_zaznam_s_holym_datem_se_pri_nacteni_srovna(ha):
+    """Kdo si celodenní událost založil ve starší verzi, má ji na
+    disku jako datum. Načtení ji musí umět, jinak by oprava pomohla
+    jen těm, kdo chybu ještě nepotkali."""
+    import datetime as dt
+
+    k = _s_planem(ha)
+    asyncio.run(k._uloziste_planu.async_save([
+        {"uid": "x", "druh": "nikdo", "od": "2030-12-20",
+         "do": "2030-12-21", "rrule": None}]))
+    asyncio.run(k._nacti_plan())
+    z, = k.plan_zaznamy()
+    assert isinstance(z["od"], dt.datetime) and z["od"].day == 20
+    asyncio.run(k._async_update_data())
+
+
+def test_formular_nezalozi_udalost_ktera_uz_byla(ha):
+    import datetime as dt
+
+    from homeassistant.util import dt as dt_util
+
+    k = _s_planem(ha)
+    vcera = dt_util.now() - dt.timedelta(days=1)
+    vysledek = asyncio.run(k.naplanuj("prázdno", vcera,
+                                      vcera + dt.timedelta(hours=2)))
+    assert "nezaloženo" in vysledek and "konec už byl" in vysledek
+    assert k.plan_zaznamy() == []
+
+
+def test_druhy_stisk_nezalozi_druhou_udalost(ha):
+    import datetime as dt
+
+    from homeassistant.util import dt as dt_util
+
+    k = _s_planem(ha)
+    od = dt_util.now().replace(microsecond=0) + dt.timedelta(hours=1)
+    do = od + dt.timedelta(hours=2)
+    assert "nezaloženo" not in asyncio.run(k.naplanuj("prázdno", od, do))
+    assert "už v plánu je" in asyncio.run(k.naplanuj("prázdno", od, do))
+    assert len(k.plan_zaznamy()) == 1
+
+
+def test_formular_rekne_kdy_to_opravdu_zacne(ha):
+    """„Víkend" zadaný ve všední den začne až v sobotu. Z hlášky to
+    musí být vidět, jinak člověk čeká událost na den, který zadal."""
+    import datetime as dt
+
+    from homeassistant.util import dt as dt_util
+
+    k = _s_planem(ha)
+    od = dt_util.now().replace(hour=9, minute=0, second=0, microsecond=0)
+    od += dt.timedelta(days=(2 - od.weekday()) % 7 or 7)      # středa
+    k.plan_opakovani = "vikend"
+    vysledek = asyncio.run(k.naplanuj("prázdno", od,
+                                      od + dt.timedelta(hours=2)))
+    assert "poprvé so " in vysledek and "naposledy ne " in vysledek
+
+
+def test_scena_z_formulare_prizna_ze_pole_do_nepouzila(ha):
+    import datetime as dt
+
+    from homeassistant.util import dt as dt_util
+
+    k = _s_planem(ha)
+    od = (dt_util.now() + dt.timedelta(days=2)).replace(
+        hour=9, minute=0, second=0, microsecond=0)
+    jeden = asyncio.run(k.naplanuj("scéna: Hlídání", od,
+                                   od + dt.timedelta(hours=3)))
+    assert "jen den z pole Od" not in jeden
+    vic = asyncio.run(k.naplanuj("scéna: Hlídání",
+                                 od + dt.timedelta(days=7),
+                                 od + dt.timedelta(days=10)))
+    assert "jen den z pole Od" in vic
+
+
+def _s_radou(ha, pravidlo="FREQ=DAILY;COUNT=3"):
+    import datetime as dt
+
+    from homeassistant.util import dt as dt_util
+
+    k = _s_planem(ha)
+    od = (dt_util.now() + dt.timedelta(days=1)).replace(
+        hour=8, minute=0, second=0, microsecond=0)
+    asyncio.run(k.plan_zapis({
+        "uid": "r", "druh": "nikdo", "mistnost": None, "rrule": pravidlo,
+        "od": od, "do": od + dt.timedelta(hours=2)}))
+    return k, od
+
+
+def test_smazat_jen_tento_vyskyt_necha_zbytek_rady(ha):
+    import datetime as dt
+
+    k, od = _s_radou(ha)
+    druhy = od + dt.timedelta(days=1)
+    asyncio.run(k.plan_smaz("r", druhy.isoformat()))
+    z, = k.plan_zaznamy()
+    zbyle = k.plan_rozbal(z, od, od + dt.timedelta(days=10))
+    assert [a for a, _ in zbyle] == [od, od + dt.timedelta(days=2)]
+
+
+def test_smazat_tento_a_dalsi_radu_ukonci(ha):
+    import datetime as dt
+
+    k, od = _s_radou(ha, "FREQ=DAILY")
+    asyncio.run(k.plan_smaz("r", (od + dt.timedelta(days=2)).isoformat(),
+                            "THISANDFUTURE"))
+    z, = k.plan_zaznamy()
+    zbyle = k.plan_rozbal(z, od, od + dt.timedelta(days=30))
+    assert len(zbyle) == 2
+
+
+def test_rada_ze_ktere_nic_nezbylo_zmizi_cela(ha):
+    """Prázdný záznam by v plánu zůstal, ale v kalendáři by nebyl
+    vidět — nebylo by ho odkud smazat."""
+    import datetime as dt
+
+    k, od = _s_radou(ha)
+    for i in range(3):
+        asyncio.run(k.plan_smaz("r", (od + dt.timedelta(days=i)).isoformat()))
+    assert k.plan_zaznamy() == []
+
+    k, od = _s_radou(ha, "FREQ=DAILY")
+    asyncio.run(k.plan_smaz("r", od.isoformat(), "THISANDFUTURE"))
+    assert k.plan_zaznamy() == []
+
+
+def test_smazani_bez_vyskytu_bere_celou_udalost(ha):
+    k, _ = _s_radou(ha)
+    asyncio.run(k.plan_smaz("r"))
+    assert k.plan_zaznamy() == []
+
+
+def test_indikator_odebrany_za_vystrahy_se_vrati(ha):
+    """Pásek vyndaný z nastavení uprostřed výstrahy už žádný krok
+    nedostal a zůstal svítit červeně."""
+    ko = ha
+    from napohodu import const as c
+
+    podentity, nastaveni = _s_indikatorem(c)
+    k, hass = _koordinator(ko, c, podentity, _stavy_pasku(820), nastaveni)
+    asyncio.run(k.async_nacti())
+    asyncio.run(k._async_update_data())
+    assert any(j == "turn_on" for o, j, d in _pasek(hass))
+
+    for p in k.entry.subentries.values():
+        if c.CONF_INDIKATOR in p.data:
+            p.data = {x: y for x, y in p.data.items()
+                      if x not in (c.CONF_INDIKATOR, c.CONF_INDIKATOR_AL)}
+    hass.services.volano.clear()
+    asyncio.run(k._async_update_data())
+    po = _pasek(hass)
+    assert ("light", "turn_off",
+            {"entity_id": "light.pasek", "transition": 2}) in po
+    assert ("adaptive_lighting", "set_manual_control",
+            {"entity_id": "switch.al_pasek", "lights": ["light.pasek"],
+             "manual_control": False}) in po
+    # a podruhé už nic
+    hass.services.volano.clear()
+    asyncio.run(k._async_update_data())
+    assert _pasek(hass) == []
